@@ -650,6 +650,17 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__get_data__stored_tx__transaction,
     BC_REQUIRE(message->transaction_ptr->hash(false) == parent().hash(false));
 }
 
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__get_data__bip35__transaction, chaser_transaction_pooling_setup_fixture)
+{
+    BC_REQUIRE(handshake(0, peer::level::bip35, true));
+
+    send(peer::get_data{ { { type_id::transaction, parent().hash(false) } } }, peer::level::bip35);
+
+    const auto message = peer::transaction::deserialize(peer::level::bip35, receive_before_pong(peer::transaction::command));
+    BC_REQUIRE(message);
+    BC_REQUIRE(message->transaction_ptr->hash(false) == parent().hash(false));
+}
+
 BC_FIXTURE_TEST_CASE(protocol_transaction_out__get_data__witness_not_provided__stopped, chaser_transaction_no_witness_setup_fixture)
 {
     BC_REQUIRE(handshake(0, peer::level::maximum_protocol, true));
