@@ -513,6 +513,19 @@ BC_FIXTURE_TEST_CASE(functional_p2p__get_headers__genesis_locator__confirmed_hea
     BC_REQUIRE(message->header_ptrs.back()->hash() == header2()->hash());
 }
 
+BC_FIXTURE_TEST_CASE(functional_p2p__get_headers__genesis_locator_stop_next__stop_header, p2p_confirmed_setup_fixture)
+{
+    BC_REQUIRE(handshake(0, level::headers_protocol));
+
+    const system::chain::block& genesis = config_.bitcoin.genesis_block;
+    send(get_headers{ { genesis.hash() }, header1()->hash() }, level::headers_protocol);
+
+    const auto message = headers::deserialize(level::headers_protocol, receive(headers::command));
+    BC_REQUIRE(message);
+    BC_REQUIRE_EQUAL(message->header_ptrs.size(), one);
+    BC_REQUIRE(message->header_ptrs.front()->hash() == header1()->hash());
+}
+
 BC_FIXTURE_TEST_CASE(functional_p2p__get_headers__top_locator__empty, p2p_confirmed_setup_fixture)
 {
     BC_REQUIRE(handshake(0, level::headers_protocol));
