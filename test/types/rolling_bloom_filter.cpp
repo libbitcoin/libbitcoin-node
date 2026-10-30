@@ -34,7 +34,7 @@ static system::hash_digest to_hash(size_t index)
 // The hashes of [first, first + count).
 static system::hashes to_hashes(size_t first, size_t count)
 {
-    std_vector<size_t> indexes(count);
+    std::vector<size_t> indexes(count);
     std::iota(indexes.begin(), indexes.end(), first);
     system::hashes out(count);
     std::ranges::transform(indexes, out.begin(), to_hash);
