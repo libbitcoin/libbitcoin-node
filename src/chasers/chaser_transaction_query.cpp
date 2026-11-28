@@ -122,14 +122,14 @@ void chaser_transaction::get_confirmable_fees(
     POST(do_get_confirmable_fees, std::move(handler));
 }
 
-void chaser_transaction::get_unconfirmed_range(
+void chaser_transaction::get_unconfirmed_totals(
     const database::pool_receipts& receipts,
-    unconfirmed_range_handler&& handler) NOEXCEPT
+    unconfirmed_totals_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_unconfirmed_range, receipts, std::move(handler));
+    POST(do_get_unconfirmed_totals, receipts, std::move(handler));
 }
 
 // private
@@ -313,9 +313,9 @@ void chaser_transaction::do_get_confirmable_fees(
 }
 
 // private
-void chaser_transaction::do_get_unconfirmed_range(
+void chaser_transaction::do_get_unconfirmed_totals(
     const database::pool_receipts& receipts,
-    const unconfirmed_range_handler& handler) NOEXCEPT
+    const unconfirmed_totals_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -325,10 +325,10 @@ void chaser_transaction::do_get_unconfirmed_range(
         return;
     }
 
-    uint64_t worst{};
-    uint64_t best{};
+    database::address_totals worst{};
+    database::address_totals best{};
     const auto& settings = node_settings().pool;
-    const auto ec = archive().get_unconfirmed_range(worst, best, receipts,
+    const auto ec = archive().get_unconfirmed_totals(worst, best, receipts,
         settings.maximum_outcomes);
     handler(ec, worst, best);
 }

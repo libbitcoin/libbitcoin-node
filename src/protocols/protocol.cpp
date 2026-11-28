@@ -126,10 +126,10 @@ void protocol::get_confirmable_fees(confirmable_fees_handler&& handler) NOEXCEPT
     session_->get_confirmable_fees(std::move(handler));
 }
 
-void protocol::get_unconfirmed_range(const database::pool_receipts& receipts,
-    unconfirmed_range_handler&& handler) NOEXCEPT
+void protocol::get_unconfirmed_totals(const database::pool_receipts& receipts,
+    unconfirmed_totals_handler&& handler) NOEXCEPT
 {
-    session_->get_unconfirmed_range(receipts, std::move(handler));
+    session_->get_unconfirmed_totals(receipts, std::move(handler));
 }
 
 // Events subscription.

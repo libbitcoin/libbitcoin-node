@@ -526,12 +526,13 @@ struct chaser_transaction_setup_fixture
         return promise.get_future().get();
     }
 
-    using ranged = std::tuple<code, uint64_t, uint64_t>;
-    ranged get_unconfirmed_range(const database::pool_receipts& receipts)
+    using totals = database::address_totals;
+    using totaled = std::tuple<code, totals, totals>;
+    totaled get_unconfirmed_totals(const database::pool_receipts& receipts)
     {
-        std::promise<ranged> promise{};
-        node_.get_unconfirmed_range(receipts, [&](const code& ec,
-            uint64_t worst, uint64_t best) NOEXCEPT
+        std::promise<totaled> promise{};
+        node_.get_unconfirmed_totals(receipts, [&](const code& ec,
+            const totals& worst, const totals& best) NOEXCEPT
         {
             promise.set_value({ ec, worst, best });
         });
