@@ -49,9 +49,10 @@ public:
     virtual void organize_compact(const system::chain::header::cptr& header,
         organize_handler&& handler) NOEXCEPT;
 
-    /// Organize a submitted (proven) header, prioritized (a tie wins).
+    /// Organize a submitted (proven) header, prioritized (a tie wins),
+    /// milestone set if trusted.
     virtual void organize_submitted(const system::chain::header::cptr& header,
-        organize_handler&& handler) NOEXCEPT;
+        bool milestone, organize_handler&& handler) NOEXCEPT;
 
     /// Reorganize to the branch of an archived block of at least equal work.
     virtual void prioritize(const system::hash_digest& hash,
@@ -163,6 +164,10 @@ public:
 
     /// Fee rate tuples of the confirmable txs, in pool order.
     void get_confirmable_fees(confirmable_fees_handler&& handler) NOEXCEPT;
+
+    /// Least and greatest value of receipts not spent, over conflict outcomes.
+    void get_unconfirmed_range(const database::pool_receipts& receipts,
+        unconfirmed_range_handler&& handler) NOEXCEPT;
 
     /// Handle performance, base returns false (implied terminate).
     virtual void performance(object_key channel, uint64_t speed,
