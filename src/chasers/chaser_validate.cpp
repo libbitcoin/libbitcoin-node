@@ -239,21 +239,26 @@ void chaser_validate::do_bumped(height_t height) NOEXCEPT
         const auto bypass = database::is_bypass(state);
         if (database::is_validated(state))
         {
-            if (database::is_scanned(state))
-            {
-                complete_block(error::success, link, height, true);
-            }
-            else if (!is_silent_empty())
+            // Prevouts are cached for confirmation, so only if not confirmable.
+            const auto silent = !database::is_scanned(state);
+            const auto filter = filter_ && !database::is_filtered(state);
+            const auto cache = !bypass && !database::is_confirmable(state) &&
+                !query.is_cached_prevouts(link);
+
+            if (silent && !is_silent_empty())
             {
                 // Banked, scanned by the drain of its bank (which bumps).
                 process_silent_batch(true);
                 return;
             }
+            else if (cache || filter || silent)
+            {
+                ++validate_backlog_;
+                post_restore(link, bypass, cache, filter, silent);
+            }
             else
             {
-                // Its bank was dropped by restore.
-                ++validate_backlog_;
-                post_scan(link, bypass);
+                complete_block(error::success, link, height, true);
             }
         }
         else if (bypass && !filter_ && !query.is_silent(link, height))
@@ -279,11 +284,11 @@ void chaser_validate::post_block(const header_link& link,
     PARALLEL(validate_block, link, bypass);
 }
 
-void chaser_validate::post_scan(const header_link& link,
-    bool bypass) NOEXCEPT
+void chaser_validate::post_restore(const header_link& link, bool bypass,
+    bool cache, bool filter, bool silent) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    PARALLEL(scan_block, link, bypass);
+    PARALLEL(restore_block, link, bypass, cache, filter, silent);
 }
 
 // May be either concurrent or stranded.
