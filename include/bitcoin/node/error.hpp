@@ -42,7 +42,7 @@ enum error_t : uint8_t
     /// database
     store_uninitialized,
     store_reload,
-    store_prune,
+    store_trim,
     store_snapshot,
 
     /// network

@@ -325,10 +325,11 @@ code chaser_validate::validate(bool& batched, bool& capturing,
         return ec;
 
     // Prevouts optimize confirmation.
-    if (!query.set_prevouts(link, spends, conflicts))
+    const auto state = query.get_block_state(link);
+    if (!database::is_confirmable(state) &&
+        !query.set_prevouts(link, spends, conflicts))
         return error::validate7;
 
-    const auto state = query.get_block_state(link);
     if (!database::is_filtered(state) && !query.set_filter_body(link, block))
         return error::validate8;
 

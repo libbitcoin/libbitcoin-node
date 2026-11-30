@@ -114,10 +114,10 @@ bool chaser_snapshot::handle_chase(const code&, event_value value) NOEXCEPT
         ////}
         case chase::block_settled:
         {
-            if (pruned_.load(std::memory_order_relaxed))
+            if (trimmed_.load(std::memory_order_relaxed))
                 break;
 
-            POST(do_prune, to_payload<chase::block_settled>(value).link);
+            POST(do_trim);
             break;
         }
         case chase::snap:
@@ -137,44 +137,43 @@ bool chaser_snapshot::handle_chase(const code&, event_value value) NOEXCEPT
 // events
 // ----------------------------------------------------------------------------
 
-void chaser_snapshot::do_prune(header_t link) NOEXCEPT
+void chaser_snapshot::do_trim() NOEXCEPT
 {
     BC_ASSERT(stranded());
-    if (pruned_.load(std::memory_order_relaxed) ||
+    if (trimmed_.load(std::memory_order_relaxed) ||
         closed() || !archive().is_coalesced())
         return;
 
     const auto running = !suspended();
     LOG_ONLY(const auto start = logger::now();)
 
-    if (const auto ec = prune([this](auto LOG_ONLY(event_),
+    if (const auto ec = trim([this](auto LOG_ONLY(event_),
         auto LOG_ONLY(table)) NOEXCEPT
     {
-        // prune internally logs the prune event, otherwise is a snapshot.
+        // trim internally logs the trim event, otherwise is a snapshot.
         LOGN("snapshot::" << full_node::store::events.at(event_)
             << "(" << full_node::store::tables.at(table) << ")");
     }))
     {
-        // Prune may fail due to chain not coalesced following suspend, in which
-        // case pruning is attempted on announce until success.
-        LOGF("Prune deferred, " << ec.message());
+        // Trim may fail due to chain not coalesced following suspend, in which
+        // case trimming is attempted on announce until success.
+        LOGF("Trim deferred, " << ec.message());
 
         if (running && ec == database::error::not_coalesced)
             resume();
     }
     else
     {
-        // The resumption is observable, so the prune is marked before it.
-        pruned_.store(true, std::memory_order_relaxed);
-        notify(error::success, chases::pruned{ link });
+        // The resumption is observable, so the trim is marked before it.
+        trimmed_.store(true, std::memory_order_relaxed);
 
-        // Could become full before prune start (and it could still succeed).
+        // Could become full before trim start (and it could still succeed).
         if (running && !archive().is_full())
             resume();
 
         LOG_ONLY(const auto time = logger::now() - start;)
         LOG_ONLY(const auto span = duration_cast<milliseconds>(time);)
-        LOGN("Pruned prevout cache at height [" << archive().get_top_confirmed()
+        LOGN("Trimmed prevout cache at height [" << archive().get_top_confirmed()
             << "] complete in " << span.count() << " msecs.");
     }
 }

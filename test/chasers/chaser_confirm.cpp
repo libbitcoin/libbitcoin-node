@@ -262,6 +262,7 @@ static bool confirm_confirmable(node::query& query)
 {
     return confirm_candidate(query, confirm_d1(), 1) &&
         confirm_filtered(query, confirm_d1()) &&
+        query.set_block_valid(query.to_header(confirm_d1().hash())) &&
         query.set_block_confirmable(query.to_header(confirm_d1().hash()));
 }
 
@@ -270,6 +271,7 @@ static bool confirm_confirmables(node::query& query)
     return confirm_confirmable(query) &&
         confirm_candidate(query, confirm_d2(), 2) &&
         confirm_filtered(query, confirm_d2()) &&
+        query.set_block_valid(query.to_header(confirm_d2().hash())) &&
         query.set_block_confirmable(query.to_header(confirm_d2().hash()));
 }
 

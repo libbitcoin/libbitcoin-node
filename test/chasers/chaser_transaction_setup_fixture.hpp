@@ -622,23 +622,6 @@ struct chaser_transaction_setup_fixture
         return false;
     }
 
-    // True once the estimate is the rate.
-    bool estimated_at(size_t target, node::estimate_mode mode, uint64_t rate)
-    {
-        using namespace std::chrono;
-        const auto deadline = steady_clock::now() + seconds(10);
-        while (steady_clock::now() < deadline)
-        {
-            const auto result = estimate(target, mode);
-            if (!result.first && result.second == rate)
-                return true;
-
-            std::this_thread::sleep_for(milliseconds(10));
-        }
-
-        return false;
-    }
-
     bool suspended()
     {
         using namespace std::chrono;

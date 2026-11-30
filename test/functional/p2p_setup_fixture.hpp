@@ -253,7 +253,7 @@ struct p2p_unassociated_setup_fixture
 };
 
 // Node with compact blocks enabled and chain always current. Candidate above
-// confirmed top precludes store prune, which suspends network (dropping test
+// confirmed top precludes store trim, which suspends network (dropping test
 // peer) when chain coalesces.
 struct p2p_compact_setup_fixture
   : p2p_setup_fixture

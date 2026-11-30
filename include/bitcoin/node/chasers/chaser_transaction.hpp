@@ -181,9 +181,6 @@ protected:
     /// Apply the reorganized block to the pool index and pool its unpooled txs.
     virtual void do_reorganized(header_t link) NOEXCEPT;
 
-    /// Raise the arrivals floor above the pruned block.
-    virtual void do_pruned(header_t link) NOEXCEPT;
-
     /// Map scan starts from the confirmed top (scan threadpool).
     virtual void do_scan(const database::header_link& top, size_t bound,
         bool remap) NOEXCEPT;

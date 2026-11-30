@@ -40,7 +40,7 @@ public:
     code start() NOEXCEPT override;
 
 protected:
-    virtual void do_prune(header_t link) NOEXCEPT;
+    virtual void do_trim() NOEXCEPT;
     virtual void do_snap(size_t height) NOEXCEPT;
     ////virtual void do_archive(height_t height) NOEXCEPT;
     ////virtual void do_valid(height_t height) NOEXCEPT;
@@ -67,7 +67,7 @@ private:
     ////size_t valid_{};
     ////size_t confirm_{};
     ////bool recent_{};
-    std::atomic_bool pruned_{};
+    std::atomic_bool trimmed_{};
 };
 
 } // namespace node
