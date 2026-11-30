@@ -441,23 +441,23 @@ void full_node::fault(const code& ec) NOEXCEPT
 }
 
 // Leaves network suspended, caller may want to resume upon success.
-code full_node::prune(const store::event_handler& handler) NOEXCEPT
+code full_node::trim(const store::event_handler& handler) NOEXCEPT
 {
     if (query_.is_fault())
         return query_.get_code();
 
     const auto start = logger::now();
-    suspend(error::store_prune);
-    const auto ec = query_.prune([&](auto event, auto table) NOEXCEPT
+    suspend(error::store_trim);
+    const auto ec = query_.trim([&](auto event, auto table) NOEXCEPT
     {
         // Suspend channels that missed previous suspend events.
         if (event == database::event_t::wait_lock)
-            suspend(error::store_prune);
+            suspend(error::store_trim);
 
         handler(event, table);
     });
 
-    net::span<milliseconds>(events::prune_msecs, start);
+    net::span<milliseconds>(events::trim_msecs, start);
     return ec;
 }
 

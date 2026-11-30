@@ -399,7 +399,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__geometric_after_block__arriva
     BC_REQUIRE_EQUAL(rate, 16'394u);
 }
 
-BC_FIXTURE_TEST_CASE(chaser_transaction__pruned__arrivals_below_floor__not_counted, chaser_transaction_single_setup_fixture)
+BC_FIXTURE_TEST_CASE(chaser_transaction__trimmed__arrivals_below_floor__not_counted, chaser_transaction_single_setup_fixture)
 {
     const auto first = spend(parent_value - 1'000);
     const auto second = spend(first->hash(false), parent_value - 3'000);
@@ -407,7 +407,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__pruned__arrivals_below_floor__not_count
     const auto link = confirm();
     const auto current = bumped(3);
     const auto counted = estimate(1, node::estimate_mode::economical);
-    node_.notify(node::error::success, chases::pruned{ link });
+    node_.notify(node::error::success, chases::trimmed{ link });
     BC_REQUIRE_EQUAL(result.first, node::error::success);
     BC_REQUIRE(current);
     BC_REQUIRE_EQUAL(counted.second, 16'394u);

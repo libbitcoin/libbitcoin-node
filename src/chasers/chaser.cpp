@@ -80,9 +80,9 @@ uint64_t chaser::pool_generation() const NOEXCEPT
     return node_.pool_generation();
 }
 
-code chaser::prune(const store::event_handler& handler) NOEXCEPT
+code chaser::trim(const store::event_handler& handler) NOEXCEPT
 {
-    return node_.prune(handler);
+    return node_.trim(handler);
 }
 
 code chaser::snapshot(const store::event_handler& handler) NOEXCEPT

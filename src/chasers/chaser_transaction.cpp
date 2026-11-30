@@ -159,9 +159,9 @@ bool chaser_transaction::handle_chase(const code&, event_value value) NOEXCEPT
             POST(do_reorganized, to_payload<chase::reorganized>(value).link);
             break;
         }
-        case chase::pruned:
+        case chase::trimmed:
         {
-            POST(do_pruned, to_payload<chase::pruned>(value).link);
+            POST(do_trimmed, to_payload<chase::trimmed>(value).link);
             break;
         }
         case chase::stop:
@@ -242,8 +242,8 @@ void chaser_transaction::do_reorganized(header_t link) NOEXCEPT
         fault(error::transaction11);
 }
 
-// Rows confirmed by the pruned block are not retained by the prune.
-void chaser_transaction::do_pruned(header_t link) NOEXCEPT
+// Rows confirmed by the block of the trim are not retained by the trim.
+void chaser_transaction::do_trimmed(header_t link) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (closed())
