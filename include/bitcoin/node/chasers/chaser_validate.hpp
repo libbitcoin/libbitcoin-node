@@ -66,9 +66,12 @@ protected:
 
     /// Validation.
     virtual void post_block(const header_link& link, bool bypass) NOEXCEPT;
-    virtual void post_scan(const header_link& link, bool bypass) NOEXCEPT;
+    virtual void post_restore(const header_link& link, bool bypass,
+        bool cache, bool filter, bool silent) NOEXCEPT;
     virtual void validate_block(const header_link& link, bool bypass) NOEXCEPT;
-    virtual void scan_block(const header_link& link, bool bypass) NOEXCEPT;
+    virtual void restore_block(const header_link& link, bool bypass,
+        bool cache, bool filter, bool silent) NOEXCEPT;
+    virtual code restore_prevouts(const header_link& link) NOEXCEPT;
     virtual code validate(bool& batched, bool& capturing,
         const system::chain::view::block& block, const prevout_spends& spends,
         const database::tx_links& conflicts, const header_link& link,

@@ -369,6 +369,25 @@ static bool validate_matured_candidates(node::query& query)
     return true;
 }
 
+static bool validate_matured_valid(node::query& query)
+{
+    if (!validate_matured_candidates(query))
+        return false;
+
+    for (const auto& block: validate_matured())
+        if (!query.set_block_valid(query.to_header(block.hash())))
+            return false;
+
+    return true;
+}
+
+static bool validate_matured_scanned(node::query& query)
+{
+    const auto& top = validate_matured().back();
+    return validate_matured_candidates(query) &&
+        query.set_block_scanned(query.to_header(top.hash()));
+}
+
 static bool validate_silent_candidates(node::query& query)
 {
     return validate_silent_store(query, validate_a1(), 1) &&
@@ -693,6 +712,39 @@ struct validate_captured_fixture
     }
 };
 
+static void validate_silent(configuration& config)
+{
+    config.bitcoin.checkpoints.clear();
+    config.node.silent_start_height = 0;
+}
+
+struct validate_uncached_fixture
+  : validate_setup_fixture
+{
+    validate_uncached_fixture()
+      : validate_setup_fixture(validate_matured_valid, validate_silent)
+    {
+    }
+};
+
+struct validate_silent_fixture
+  : validate_setup_fixture
+{
+    validate_silent_fixture()
+      : validate_setup_fixture(validate_matured_candidates, validate_silent)
+    {
+    }
+};
+
+struct validate_scanned_fixture
+  : validate_setup_fixture
+{
+    validate_scanned_fixture()
+      : validate_setup_fixture(validate_matured_scanned, validate_silent)
+    {
+    }
+};
+
 static void validate_silent_bypass(configuration& config)
 {
     validate_silent_batched(config);
@@ -822,6 +874,24 @@ BC_FIXTURE_TEST_CASE(chaser_validate__start__validated_unscanned__scanned, valid
     BC_REQUIRE(stated(validate_a1(), database::is_scanned));
     BC_REQUIRE_EQUAL(query_.presilent_records(false), zero);
     BC_REQUIRE_EQUAL(query_.presilent_records(true), zero);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__valid_without_prevouts__confirmed, validate_uncached_fixture)
+{
+    BC_REQUIRE(confirmed(101));
+    BC_REQUIRE(stated(validate_matured().back(), database::is_confirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__silent_spend__scan_records, validate_silent_fixture)
+{
+    BC_REQUIRE(confirmed(101));
+    BC_REQUIRE(!is_zero(query_.scan_records()));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__scanned_silent_spend__no_scan_records, validate_scanned_fixture)
+{
+    BC_REQUIRE(confirmed(101));
+    BC_REQUIRE(is_zero(query_.scan_records()));
 }
 
 BC_FIXTURE_TEST_CASE(chaser_validate__process_batch__residual_commit_during_drain__drained, validate_noncandidates_fixture)

@@ -82,8 +82,12 @@ void chaser_validate::validate_block(const header_link& link,
     }
     else if (bypass)
     {
-        const auto silent = query.is_silent(link, ctx.height);
-        ec = complete_view(link, filter_, silent, silent &&
+        const auto state = query.get_block_state(link);
+        const auto filter = filter_ && !database::is_filtered(state);
+        const auto silent = !database::is_scanned(state) &&
+            query.is_silent(link, ctx.height);
+
+        ec = complete_view(link, filter, silent, silent &&
             is_silent_capturing(link));
     }
     else
@@ -163,19 +167,38 @@ code chaser_validate::populate(chain::view::block& block,
     return block.populate(ctx, std::move(prevouts));
 }
 
-// Scan a validated block whose silent bank was dropped by restore.
-void chaser_validate::scan_block(const header_link& link,
-    bool bypass) NOEXCEPT
+// Set the prevouts, filter and silent records that a validated block lacks.
+void chaser_validate::restore_block(const header_link& link, bool bypass,
+    bool cache, bool filter, bool silent) NOEXCEPT
 {
     if (closed())
         return;
 
+    code ec{};
     size_t height{};
-    const auto ec = archive().get_height(height, link) ?
-        complete_view(link, false, true, false) : error::validate3;
+    if (!archive().get_height(height, link))
+        ec = error::validate3;
+    else if (cache)
+        ec = restore_prevouts(link);
+
+    if (!ec && (filter || silent))
+        ec = complete_view(link, filter, silent, false);
 
     --validate_backlog_;
     complete_block(ec, link, height, bypass);
+}
+
+code chaser_validate::restore_prevouts(const header_link& link) NOEXCEPT
+{
+    auto& query = archive();
+    tx_links conflicts{};
+    prevout_spends spends{};
+    system::data_chunk prevouts{};
+    if (!query.get_block_prevouts(prevouts, spends, conflicts, link) ||
+        !query.set_prevouts(link, spends, conflicts))
+        return error::validate7;
+
+    return error::success;
 }
 
 // Bypassed block is read only for its optional indexes, so not materialized.
@@ -247,7 +270,7 @@ code chaser_validate::validate_pooled(bool& pooled, const header_link& link,
 code chaser_validate::complete_pooled(const header_link& link) NOEXCEPT
 {
     auto& query = archive();
-    if (filter_)
+    if (filter_ && !database::is_filtered(query.get_block_state(link)))
     {
         const auto ec = validate_view(link, true, false, false);
         if (ec == system::error::missing_previous_output)
@@ -305,12 +328,14 @@ code chaser_validate::validate(bool& batched, bool& capturing,
     if (!query.set_prevouts(link, spends, conflicts))
         return error::validate7;
 
-    if (!query.set_filter_body(link, block))
+    const auto state = query.get_block_state(link);
+    if (!database::is_filtered(state) && !query.set_filter_body(link, block))
         return error::validate8;
 
     // Banked records are set when the bank drains.
-    if (query.is_silent(link, ctx.height) && (is_silent_capturing(link) ?
-        !commit_silent_batch(link, block) : !query.set_silent(link, block)))
+    if (!database::is_scanned(state) && query.is_silent(link, ctx.height) &&
+        (is_silent_capturing(link) ? !commit_silent_batch(link, block) :
+            !query.set_silent(link, block)))
         return error::validate9;
 
     // Defer block state change when batched.
