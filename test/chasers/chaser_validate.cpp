@@ -395,6 +395,21 @@ static bool validate_matured_confirmable(node::query& query)
         query.set_block_confirmable(query.to_header(top.hash()));
 }
 
+// Each block valid and confirmable but the top, which is only confirmable.
+static bool validate_matured_popped(node::query& query)
+{
+    if (!validate_matured_valid(query))
+        return false;
+
+    for (const auto& block: validate_matured())
+        if (!query.set_block_confirmable(query.to_header(block.hash())))
+            return false;
+
+    const auto& top = validate_matured().back();
+    return query.set_block_unknown(query.to_header(top.hash())) &&
+        query.set_block_confirmable(query.to_header(top.hash()));
+}
+
 static bool validate_silent_candidates(node::query& query)
 {
     return validate_silent_store(query, validate_a1(), 1) &&
@@ -761,6 +776,15 @@ struct validate_confirmable_fixture
     }
 };
 
+struct validate_popped_fixture
+  : validate_setup_fixture
+{
+    validate_popped_fixture()
+      : validate_setup_fixture(validate_matured_popped, validate_silent)
+    {
+    }
+};
+
 static void validate_silent_bypass(configuration& config)
 {
     validate_silent_batched(config);
@@ -915,6 +939,14 @@ BC_FIXTURE_TEST_CASE(chaser_validate__start__confirmable_not_valid__validated_wi
     BC_REQUIRE(confirmed(101));
     BC_REQUIRE(stated(validate_matured().back(), database::is_validated));
     BC_REQUIRE(!query_.is_cached_prevouts(query_.to_header(validate_matured().back().hash())));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__popped_confirmables__confirmed_without_prevouts, validate_popped_fixture)
+{
+    BC_REQUIRE(confirmed(101));
+    BC_REQUIRE(stated(validate_matured().back(), database::is_validated));
+    BC_REQUIRE(!query_.is_cached_prevouts(query_.to_header(validate_matured().back().hash())));
+    BC_REQUIRE(!query_.is_cached_prevouts(query_.to_header(validate_matured().at(99).hash())));
 }
 
 BC_FIXTURE_TEST_CASE(chaser_validate__process_batch__residual_commit_during_drain__drained, validate_noncandidates_fixture)
