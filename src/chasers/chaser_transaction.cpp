@@ -159,11 +159,6 @@ bool chaser_transaction::handle_chase(const code&, event_value value) NOEXCEPT
             POST(do_reorganized, to_payload<chase::reorganized>(value).link);
             break;
         }
-        case chase::trimmed:
-        {
-            POST(do_trimmed, to_payload<chase::trimmed>(value).link);
-            break;
-        }
         case chase::stop:
         {
             return false;
@@ -240,24 +235,6 @@ void chaser_transaction::do_reorganized(header_t link) NOEXCEPT
     do_bump();
     if (pooling_ && repool(link) && !sweep())
         fault(error::transaction11);
-}
-
-// Rows confirmed by the block of the trim are not retained by the trim.
-void chaser_transaction::do_trimmed(header_t link) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (closed())
-        return;
-
-    size_t height{};
-    if (!archive().get_height(height, link))
-    {
-        fault(error::transaction9);
-        return;
-    }
-
-    context_.floor = std::max(context_.floor, add1(height));
-    estimate_.estimating = false;
 }
 
 // utility

@@ -158,10 +158,6 @@ enum class chase
     /// Issued by 'transaction' and handled by 'snapshot'.
     block_settled,
 
-    /// Store has been trimmed (once, following first settled block).
-    /// Issued by 'snapshot' and handled by 'transaction'.
-    trimmed,
-
     /// Confirmed chain is no longer current.
     /// Issued by 'confirm' and handled by 'protocol_transaction_out'.
     stale,
@@ -344,12 +340,6 @@ struct block_settled
     header_t link;
 };
 
-struct trimmed
-{
-    static constexpr chase id{ chase::trimmed };
-    header_t link;
-};
-
 struct stale
 {
     static constexpr chase id{ chase::stale };
@@ -421,7 +411,6 @@ using event_value = std::variant
     chases::unconfirmable,
     chases::block,
     chases::block_settled,
-    chases::trimmed,
     chases::stale,
     chases::organized,
     chases::reorganized,

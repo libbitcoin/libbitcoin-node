@@ -401,17 +401,6 @@ BC_AUTO_TEST_CASE(full_node__notify__snap__resumed)
     BC_REQUIRE_EQUAL(future.get(), error::success);
 }
 
-BC_AUTO_TEST_CASE(full_node__notify__block__trimmed)
-{
-    BC_REQUIRE(initialize());
-    BC_REQUIRE(!start());
-    BC_REQUIRE(!run());
-    auto trimmed = subscribe(chase::trimmed);
-    node_.notify(error::success, chases::block{ 0 });
-    BC_REQUIRE(ready(trimmed));
-    BC_REQUIRE_EQUAL(trimmed.get(), error::success);
-}
-
 BC_AUTO_TEST_CASE(full_node__notify__block_after_trim__not_suspended)
 {
     BC_REQUIRE(initialize());

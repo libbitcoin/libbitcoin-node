@@ -40,7 +40,7 @@ public:
     code start() NOEXCEPT override;
 
 protected:
-    virtual void do_trim(header_t link) NOEXCEPT;
+    virtual void do_trim() NOEXCEPT;
     virtual void do_snap(size_t height) NOEXCEPT;
     ////virtual void do_archive(height_t height) NOEXCEPT;
     ////virtual void do_valid(height_t height) NOEXCEPT;

@@ -117,7 +117,7 @@ bool chaser_snapshot::handle_chase(const code&, event_value value) NOEXCEPT
             if (trimmed_.load(std::memory_order_relaxed))
                 break;
 
-            POST(do_trim, to_payload<chase::block_settled>(value).link);
+            POST(do_trim);
             break;
         }
         case chase::snap:
@@ -137,7 +137,7 @@ bool chaser_snapshot::handle_chase(const code&, event_value value) NOEXCEPT
 // events
 // ----------------------------------------------------------------------------
 
-void chaser_snapshot::do_trim(header_t link) NOEXCEPT
+void chaser_snapshot::do_trim() NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (trimmed_.load(std::memory_order_relaxed) ||
@@ -166,7 +166,6 @@ void chaser_snapshot::do_trim(header_t link) NOEXCEPT
     {
         // The resumption is observable, so the trim is marked before it.
         trimmed_.store(true, std::memory_order_relaxed);
-        notify(error::success, chases::trimmed{ link });
 
         // Could become full before trim start (and it could still succeed).
         if (running && !archive().is_full())
