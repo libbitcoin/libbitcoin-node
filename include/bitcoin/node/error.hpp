@@ -141,7 +141,8 @@ enum error_t : uint8_t
     silent_pruned,
     filter_pruned,
     filter_unindexed,
-    excessive_cutoff
+    excessive_cutoff,
+    signet_unwitnessed
 };
 
 // No current need for error_code equivalence mapping.
