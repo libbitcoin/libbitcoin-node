@@ -732,8 +732,14 @@ struct chaser_transaction_setup_fixture
         // Every unsubscription (sentinel or stop code) completes wait.
         const auto shared = std::make_shared<state>();
         auto done = shared->done.get_future();
-        log_.subscribe_events([=](const code& ec, uint8_t event_,
-            uint64_t value, const auto&) NOEXCEPT
+        const auto mask = system::bit_or(system::bit_right<uint64_t>(event),
+            system::bit_right<uint64_t>(events::unknown));
+        const auto interest = system::emplace_shared<network::logger::interest>(
+            log_, mask, network::logger::topic::events);
+
+        // The handler holds the interest, released with the subscription.
+        log_.subscribe_events(interest, [=, held = interest](const code& ec,
+            uint8_t event_, uint64_t value, const auto&) NOEXCEPT
         {
             if (ec)
             {
