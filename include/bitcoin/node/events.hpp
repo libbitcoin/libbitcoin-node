@@ -92,6 +92,9 @@ enum events : uint8_t
     unknown
 };
 
+/// The name of the event.
+BCN_API std::string_view to_string(events event) NOEXCEPT;
+
 } // namespace node
 } // namespace libbitcoin
 

@@ -54,6 +54,7 @@ src_libbitcoin_node_la_SOURCES = \
     ${srcdir}/../../src/configuration.cpp \
     ${srcdir}/../../src/define.cpp \
     ${srcdir}/../../src/error.cpp \
+    ${srcdir}/../../src/events.cpp \
     ${srcdir}/../../src/full_node.cpp \
     ${srcdir}/../../src/settings.cpp \
     ${srcdir}/../../src/channels/channel_peer.cpp \
