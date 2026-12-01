@@ -51,7 +51,10 @@ struct block_template
     /// Merkle branch of the coinbase.
     system::hashes branch;
 
-    /// Ids, totals and parent positions of the txs.
+    /// The txs are detailed.
+    bool detailed;
+
+    /// Ids, totals and parent positions of the txs, if detailed.
     database::template_txs txs;
 };
 

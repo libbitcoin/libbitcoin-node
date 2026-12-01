@@ -79,6 +79,37 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__build_template__child_of_losing_rival__
     BC_REQUIRE_EQUAL(links.front(), query_.to_tx(second->hash(false)));
 }
 
+BC_FIXTURE_TEST_CASE(chaser_transaction__build_template__reduced__links_leaves_fees_and_no_details, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value - 300u);
+    const auto second = spend(first->hash(false), parent_value - 800u);
+    const auto result = submit(package({ first, second }));
+    const auto [ec, out, txs] = build_template(false);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(out.links.size(), 2u);
+    BC_REQUIRE(out.witness_leaves == system::hashes({ system::null_hash, first->hash(true), second->hash(true) }));
+    BC_REQUIRE_EQUAL(out.fees, 800u);
+    BC_REQUIRE(txs.empty());
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__build_template__detailed__child_depends_on_parent, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value - 300u);
+    const auto second = spend(first->hash(false), parent_value - 800u);
+    const auto result = submit(package({ first, second }));
+    const auto [ec, out, txs] = build_template(true);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(out.links.size(), 2u);
+    BC_REQUIRE_EQUAL(txs.size(), 2u);
+    BC_REQUIRE(txs.front().wtxid == first->hash(true));
+    BC_REQUIRE_EQUAL(txs.front().fee, 300u);
+    BC_REQUIRE(txs.front().parents.empty());
+    BC_REQUIRE_EQUAL(txs.back().fee, 500u);
+    BC_REQUIRE(txs.back().parents == std::vector<size_t>{ 0u });
+}
+
 // get_confirmable_txs
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_txs__relay_disabled__pooling_disabled, chaser_transaction_setup_fixture)

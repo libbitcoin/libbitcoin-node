@@ -202,9 +202,10 @@ void session::unsubscribe_chase(object_key key) NOEXCEPT
 // Methods.
 // ----------------------------------------------------------------------------
 
-void session::get_template(block_template_handler&& handler) NOEXCEPT
+void session::get_template(bool detailed,
+    block_template_handler&& handler) NOEXCEPT
 {
-    node_.get_template(std::move(handler));
+    node_.get_template(detailed, std::move(handler));
 }
 
 void session::demand_template(bool demand) NOEXCEPT

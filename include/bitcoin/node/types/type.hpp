@@ -44,8 +44,11 @@ typedef std::function<void(const code&, const map_ptr&,
     const job::ptr&)> map_handler;
 
 /// Mining types.
+typedef std::shared_ptr<database::pool_template> pool_template_ptr;
+typedef std::shared_ptr<database::template_txs> template_txs_ptr;
 typedef std::function<void(const code&, const system::chain::context&,
-    const system::hash_digest&, const database::tx_links&)> template_handler;
+    const system::hash_digest&, const pool_template_ptr&,
+    const template_txs_ptr&)> template_handler;
 typedef std::function<void(const code&,
     const block_template::cptr&)> block_template_handler;
 

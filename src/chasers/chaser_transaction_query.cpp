@@ -87,12 +87,13 @@ uint64_t chaser_transaction::pool_generation() const NOEXCEPT
     return generation_.load(std::memory_order_relaxed);
 }
 
-void chaser_transaction::build_template(template_handler&& handler) NOEXCEPT
+void chaser_transaction::build_template(bool detailed,
+    template_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_build_template, std::move(handler));
+    POST(do_build_template, detailed, std::move(handler));
 }
 
 void chaser_transaction::estimate(size_t target, estimate_mode mode,
@@ -133,34 +134,39 @@ void chaser_transaction::get_unconfirmed_totals(
 }
 
 // private
-void chaser_transaction::do_build_template(
+void chaser_transaction::do_build_template(bool detailed,
     const template_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     if (closed())
     {
-        handler(network::error::service_stopped, {}, {}, {});
+        handler(network::error::service_stopped, {}, {}, {}, {});
         return;
     }
 
     if (!pooling_)
     {
-        handler(error::pooling_disabled, {}, {}, {});
+        handler(error::pooling_disabled, {}, {}, {}, {});
         return;
     }
 
     // The template is the first block of a projection.
     const auto& settings = node_settings().pool;
+    const auto& query = archive();
     query::pool_projection projection{};
-    database::tx_links links{};
+    const auto built = to_shared<database::pool_template>();
+    const auto txs = to_shared<database::template_txs>();
     const auto start = now();
-    const auto ec = archive().get_pool_template(links, projection,
-        block_limit(), settings.maximum_chunk_depth, settings.cutoff_rate_(),
+    auto ec = query.get_pool_template(*built, projection, block_limit(),
+        settings.maximum_chunk_depth, settings.cutoff_rate_(),
         settings.bytes_per_sigop, settings.maximum_outcomes);
 
+    if (!ec && detailed)
+        ec = query.get_template_txs(*txs, built->links);
+
     report(pool_scan::template_, start);
-    handler(ec, context_.pool, context_.previous, links);
+    handler(ec, context_.pool, context_.previous, built, txs);
 }
 
 // private

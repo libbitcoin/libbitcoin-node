@@ -252,9 +252,10 @@ bool full_node::archive_block(code& ec,
         height, prune, std::move(handler));
 }
 
-void full_node::build_template(template_handler&& handler) NOEXCEPT
+void full_node::build_template(bool detailed,
+    template_handler&& handler) NOEXCEPT
 {
-    chaser_transaction_.build_template(std::move(handler));
+    chaser_transaction_.build_template(detailed, std::move(handler));
 }
 
 void full_node::subscribe_pool(pool_notifier&& handler) NOEXCEPT
@@ -267,9 +268,10 @@ uint64_t full_node::pool_generation() const NOEXCEPT
     return chaser_transaction_.pool_generation();
 }
 
-void full_node::get_template(block_template_handler&& handler) NOEXCEPT
+void full_node::get_template(bool detailed,
+    block_template_handler&& handler) NOEXCEPT
 {
-    chaser_template_.get_template(std::move(handler));
+    chaser_template_.get_template(detailed, std::move(handler));
 }
 
 void full_node::demand_template(bool demand) NOEXCEPT

@@ -70,7 +70,8 @@ public:
         size_t height, bool prune, network::result_handler&& handler) NOEXCEPT;
 
     /// Build a template of pooled txs, parents first, and its height.
-    virtual void build_template(template_handler&& handler) NOEXCEPT;
+    virtual void build_template(bool detailed,
+        template_handler&& handler) NOEXCEPT;
 
     /// Lowest rate (per virtual kilobyte) confirmed by the target block.
     virtual void estimate(size_t target, estimate_mode mode,
@@ -138,7 +139,8 @@ protected:
         const database::header_link& link, bool strong, bool bypass,
         size_t height, bool prune,
         const network::result_handler& handler) NOEXCEPT;
-    virtual void do_build_template(const template_handler& handler) NOEXCEPT;
+    virtual void do_build_template(bool detailed,
+        const template_handler& handler) NOEXCEPT;
     virtual void do_estimate(size_t target, estimate_mode mode,
         const estimate_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_txs(

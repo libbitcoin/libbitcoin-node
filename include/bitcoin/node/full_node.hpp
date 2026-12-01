@@ -108,7 +108,8 @@ public:
         size_t height, bool prune, result_handler&& handler) NOEXCEPT;
 
     /// Build a template of pooled txs, parents first, and its height.
-    virtual void build_template(template_handler&& handler) NOEXCEPT;
+    virtual void build_template(bool detailed,
+        template_handler&& handler) NOEXCEPT;
 
     /// Subscribe to pool scans (notified on the transaction strand).
     virtual void subscribe_pool(pool_notifier&& handler) NOEXCEPT;
@@ -117,7 +118,8 @@ public:
     virtual uint64_t pool_generation() const NOEXCEPT;
 
     /// The template held, built first if the chain or pool has moved.
-    virtual void get_template(block_template_handler&& handler) NOEXCEPT;
+    virtual void get_template(bool detailed,
+        block_template_handler&& handler) NOEXCEPT;
 
     /// Count a demand for template replacement by interval (or uncount).
     virtual void demand_template(bool demand) NOEXCEPT;

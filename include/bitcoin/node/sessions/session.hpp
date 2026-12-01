@@ -147,7 +147,8 @@ public:
         network::net::channel_notifier&& handler) NOEXCEPT;
 
     /// The template held, built first if the chain or pool has moved.
-    virtual void get_template(block_template_handler&& handler) NOEXCEPT;
+    virtual void get_template(bool detailed,
+        block_template_handler&& handler) NOEXCEPT;
 
     /// Count a demand for template replacement by interval (or uncount).
     virtual void demand_template(bool demand) NOEXCEPT;

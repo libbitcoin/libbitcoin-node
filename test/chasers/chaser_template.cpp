@@ -130,10 +130,10 @@ struct chaser_template_setup_fixture
     }
 
     // The template held upon request, null if none.
-    node::block_template::cptr held()
+    node::block_template::cptr held(bool detailed=false)
     {
         std::promise<node::block_template::cptr> promise{};
-        node_.get_template([&](const code&,
+        node_.get_template(detailed, [&](const code&,
             const node::block_template::cptr& held) NOEXCEPT
         {
             promise.set_value(held);
@@ -145,7 +145,7 @@ struct chaser_template_setup_fixture
     built get_template()
     {
         std::promise<built> promise{};
-        node_.get_template([&](const code& ec,
+        node_.get_template(false, [&](const code& ec,
             const node::block_template::cptr& held) NOEXCEPT
         {
             if (held)
@@ -292,6 +292,48 @@ BC_AUTO_TEST_CASE(chaser_template__get_template__single__branch_of_txid)
     const auto ec = submit(package({ tx }));
     BC_REQUIRE_EQUAL(ec, node::error::success);
     BC_REQUIRE(held()->branch == hashes{ tx->hash(false) });
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_template__reduced__links_and_fees_without_details)
+{
+    const auto first = spend(parent_value - 300u);
+    const auto second = spend(first->hash(false), parent_value - 800u);
+    const auto ec = submit(package({ first, second }));
+    const auto reduced = held();
+    BC_REQUIRE_EQUAL(ec, node::error::success);
+    BC_REQUIRE_EQUAL(reduced->links.size(), 2u);
+    BC_REQUIRE_EQUAL(reduced->fees, 800u);
+    BC_REQUIRE(!reduced->detailed);
+    BC_REQUIRE(reduced->txs.empty());
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_template__detailed__child_depends_on_parent)
+{
+    const auto first = spend(parent_value - 300u);
+    const auto second = spend(first->hash(false), parent_value - 800u);
+    const auto ec = submit(package({ first, second }));
+    const auto detailed = held(true);
+    BC_REQUIRE_EQUAL(ec, node::error::success);
+    BC_REQUIRE(detailed->detailed);
+    BC_REQUIRE_EQUAL(detailed->txs.size(), 2u);
+    BC_REQUIRE_EQUAL(detailed->txs.front().fee, 300u);
+    BC_REQUIRE(detailed->txs.back().parents == std::vector<size_t>{ 0u });
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_template__reduced_after_detailed__same_template)
+{
+    const auto detailed = held(true);
+    BC_REQUIRE(detailed->detailed);
+    BC_REQUIRE(held() == detailed);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_template__detailed_after_reduced__replaced_with_details)
+{
+    const auto reduced = held();
+    const auto detailed = held(true);
+    BC_REQUIRE(!reduced->detailed);
+    BC_REQUIRE(detailed->detailed);
+    BC_REQUIRE_EQUAL(detailed->sequence, 2u);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_template__get_template__fees_at_increase__not_replaced, chaser_template_increase_setup_fixture)

@@ -42,7 +42,8 @@ public:
     void stopping(const code& ec) NOEXCEPT override;
 
     /// The template held, built first if the chain or pool has moved.
-    virtual void get_template(block_template_handler&& handler) NOEXCEPT;
+    virtual void get_template(bool detailed,
+        block_template_handler&& handler) NOEXCEPT;
 
     /// Count a demand for template replacement by interval (or uncount).
     virtual void demand_template(bool demand) NOEXCEPT;
@@ -54,7 +55,7 @@ protected:
     virtual bool handle_chase(const code& ec, event_value value) NOEXCEPT;
 
     virtual void do_stopping(const code& ec) NOEXCEPT;
-    virtual void do_get_template(
+    virtual void do_get_template(bool detailed,
         const block_template_handler& handler) NOEXCEPT;
     virtual void do_demand_template(bool demand) NOEXCEPT;
 
@@ -64,14 +65,16 @@ protected:
 private:
     void build() NOEXCEPT;
     void handle_build(const code& ec, const system::chain::context& context,
-        const system::hash_digest& previous, const database::tx_links& links,
-        uint64_t generation, size_t moves) NOEXCEPT;
+        const system::hash_digest& previous, const pool_template_ptr& built,
+        const template_txs_ptr& txs, uint64_t generation, size_t moves,
+        bool detailed) NOEXCEPT;
     void do_build(const code& ec, const system::chain::context& context,
-        const system::hash_digest& previous, const database::tx_links& links,
-        uint64_t generation, size_t moves) NOEXCEPT;
-    code replace(const system::chain::context& context,
-        const system::hash_digest& previous,
-        const database::tx_links& links) NOEXCEPT;
+        const system::hash_digest& previous, const pool_template_ptr& built,
+        const template_txs_ptr& txs, uint64_t generation, size_t moves,
+        bool detailed) NOEXCEPT;
+    void replace(const system::chain::context& context,
+        const system::hash_digest& previous, database::pool_template& built,
+        database::template_txs& txs, bool detailed) NOEXCEPT;
     void complete(const code& ec) NOEXCEPT;
     void start_timer() NOEXCEPT;
     void handle_timer(const code& ec) NOEXCEPT;
@@ -88,6 +91,8 @@ private:
     size_t moved_{};
     size_t demand_{};
     bool building_{};
+    bool detailed_{};
+    std::chrono::steady_clock::time_point requested_{};
 };
 
 } // namespace node

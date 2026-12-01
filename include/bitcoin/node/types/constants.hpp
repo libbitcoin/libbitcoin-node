@@ -30,6 +30,9 @@ constexpr size_t maximum_estimate_horizon = 1008;
 constexpr size_t economical_estimate_window = 12;
 constexpr size_t conservative_estimate_window = 144;
 
+/// Template builds are detailed for this long after a detailed request.
+constexpr uint32_t template_detail_seconds = 120;
+
 /// bip152: high bandwidth mode is requested of at most three peers.
 constexpr size_t maximum_compact_peers = 3;
 

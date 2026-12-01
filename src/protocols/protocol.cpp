@@ -95,9 +95,10 @@ size_t protocol::inbound_channel_count() const NOEXCEPT
 // Methods.
 // ----------------------------------------------------------------------------
 
-void protocol::get_template(block_template_handler&& handler) NOEXCEPT
+void protocol::get_template(bool detailed,
+    block_template_handler&& handler) NOEXCEPT
 {
-    session_->get_template(std::move(handler));
+    session_->get_template(detailed, std::move(handler));
 }
 
 void protocol::demand_template(bool demand) NOEXCEPT
