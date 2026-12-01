@@ -219,7 +219,7 @@ private:
         std::vector<bool> stored{};
         std::vector<size_t> sigops_of{};
         std::unordered_set<system::hash_digest> held{};
-        query::pool_graph graph{};
+        database::pool_graph graph{};
         uint64_t weight{};
         uint64_t sigops{};
         size_t given{};

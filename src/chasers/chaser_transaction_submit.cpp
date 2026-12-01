@@ -40,12 +40,12 @@ BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 // First measured component over a limit, its check, counts and members
 // (K candidate, otherwise pooled wtxid).
 static std::string describe_limit(const node::query& query,
-    const node::query::pool_graph& graph, size_t given,
+    const database::pool_graph& graph, size_t given,
     const pool::algorithm::totals_t& limit, size_t maximum_outcomes) NOEXCEPT
 {
     using algorithm = pool::algorithm;
-    using check = node::query::pool_limit::check;
-    node::query::pool_limit over{};
+    using check = database::pool_limit::check;
+    database::pool_limit over{};
     if (const auto ec = query.get_pool_limit(over, graph, given, limit,
         maximum_outcomes))
         return ec.message();
