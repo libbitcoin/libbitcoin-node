@@ -182,7 +182,7 @@ bool chaser_transaction::sweep() NOEXCEPT
 
     size_t count{};
     const auto start = now();
-    const auto applied = query.set_pool_context(count,
+    const auto applied = query.pool.set_pool_context(count,
         database::context::from(context_.pool));
 
     report(pool_scan::context, start);
@@ -216,10 +216,10 @@ void chaser_transaction::start_revalidation() NOEXCEPT
     const auto ctx = database::context::from(context_.pool);
     code ec{};
     if (flagged)
-        ec = query.get_pool_revalidation(links, ctx);
+        ec = query.pool.get_pool_revalidation(links, ctx);
 
     if (!ec)
-        ec = query.get_pool_unvalidated(unvalidated);
+        ec = query.pool.get_pool_unvalidated(unvalidated);
 
     if (ec)
     {
@@ -305,7 +305,7 @@ void chaser_transaction::do_revalidated(const database::tx_links& links,
 
     const auto count = valid.size();
     const auto revalidated = database::context::from(ctx);
-    if (!archive().set_pooled_contexts(valid, counts, revalidated))
+    if (!archive().pool.set_pooled_contexts(valid, counts, revalidated))
     {
         fault(error::transaction2);
         return;
@@ -360,7 +360,7 @@ bool chaser_transaction::unvalidate(header_t link) NOEXCEPT
 {
     BC_ASSERT(stranded());
     size_t count{};
-    if (!archive().set_pool_unvalidated(count, link))
+    if (!archive().pool.set_pool_unvalidated(count, link))
         return false;
 
     context_.unvalidated = context_.unvalidated || is_nonzero(count);

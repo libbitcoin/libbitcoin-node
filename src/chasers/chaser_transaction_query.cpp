@@ -158,12 +158,12 @@ void chaser_transaction::do_build_template(bool detailed,
     const auto built = to_shared<database::pool_template>();
     const auto txs = to_shared<database::template_txs>();
     const auto start = now();
-    auto ec = query.get_pool_template(*built, projection, block_limit(),
+    auto ec = query.pool.get_pool_template(*built, projection, block_limit(),
         settings.maximum_chunk_depth, settings.cutoff_rate_(),
         settings.bytes_per_sigop, settings.maximum_outcomes);
 
     if (!ec && detailed)
-        ec = query.get_template_txs(*txs, built->links);
+        ec = query.pool.get_template_txs(*txs, built->links);
 
     report(pool_scan::template_, start);
     handler(ec, context_.pool, context_.previous, built, txs);
@@ -217,9 +217,9 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
     }
 
     const auto projected = held ?
-        query.get_pool_continuation(estimate_.projection, count, limit,
+        query.pool.get_pool_continuation(estimate_.projection, count, limit,
             settings.maximum_chunk_depth, settings.bytes_per_sigop) :
-        query.get_pool_projection(estimate_.projection, count, limit,
+        query.pool.get_pool_projection(estimate_.projection, count, limit,
             settings.maximum_chunk_depth, settings.cutoff_rate_(),
             settings.bytes_per_sigop, settings.maximum_outcomes);
 
@@ -237,7 +237,7 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
         const auto whole = floored_subtract(context_.pool.height,
             context_.floor);
         const auto heights = std::min(whole, conservative_estimate_window);
-        if (const auto ec = query.get_pool_arrivals(estimate_.arrivals,
+        if (const auto ec = query.pool.get_pool_arrivals(estimate_.arrivals,
             context_.pool.height, heights, settings.bytes_per_sigop))
         {
             estimate_.estimating = false;
@@ -288,7 +288,7 @@ void chaser_transaction::do_get_confirmable_txs(
 
     database::tx_links links{};
     const auto start = now();
-    const auto ec = archive().get_confirmable_txs(links);
+    const auto ec = archive().pool.get_confirmable_txs(links);
     report(pool_scan::confirmable, start);
     handler(ec, links);
 }
@@ -313,7 +313,7 @@ void chaser_transaction::do_get_confirmable_fees(
 
     database::fee_rates rates{};
     const auto start = now();
-    const auto ec = archive().get_confirmable_fees(rates);
+    const auto ec = archive().pool.get_confirmable_fees(rates);
     report(pool_scan::confirmable, start);
     handler(ec, rates);
 }
@@ -334,7 +334,7 @@ void chaser_transaction::do_get_unconfirmed_totals(
     database::address_totals worst{};
     database::address_totals best{};
     const auto& settings = node_settings().pool;
-    const auto ec = archive().get_unconfirmed_totals(worst, best, receipts,
+    const auto ec = archive().pool.get_unconfirmed_totals(worst, best, receipts,
         settings.maximum_outcomes);
     handler(ec, worst, best);
 }

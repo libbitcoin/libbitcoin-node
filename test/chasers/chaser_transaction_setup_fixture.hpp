@@ -180,7 +180,7 @@ inline bool pooled_spend(node::query& query) NOEXCEPT
     const auto tx = spend(parent_value - 1'000);
     query.set_pooling();
     return query.set(parent()) && !query.set_code(link, *tx) &&
-        query.set_pooled(link, *tx, database::context{ 0, 1, 0 }, 0);
+        query.pool.set_pooled(link, *tx, database::context{ 0, 1, 0 }, 0);
 }
 
 // Mainnet block 1 archived as a header without txs.
@@ -288,7 +288,7 @@ inline bool stored_unapplied_relative(node::query& query) NOEXCEPT
     query.set_pooling();
     const auto top = query.to_header(block.hash());
     return query.push_confirmed(top, true) &&
-        query.set_pooled(link, *unapplied_spender(), context, 0) &&
+        query.pool.set_pooled(link, *unapplied_spender(), context, 0) &&
         query.set_pool_top(top) && query.pop_confirmed();
 }
 

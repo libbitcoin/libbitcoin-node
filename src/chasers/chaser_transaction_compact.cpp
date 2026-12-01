@@ -275,7 +275,7 @@ bool chaser_transaction::set_pooled(const database::tx_link& link,
     const chain::transaction& tx, const chain::context& ctx) NOEXCEPT
 {
     const auto start = now();
-    const auto pooled = archive().set_pooled(link, tx, ctx, ctx.timestamp);
+    const auto pooled = archive().pool.set_pooled(link, tx, ctx, ctx.timestamp);
     report(pool_scan::admission, start);
     context_.due = context_.due || (pooled && !is_sufficient(ctx));
     return pooled;

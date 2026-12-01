@@ -210,7 +210,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__pooled_tx__its_
 {
     const auto tx = spend(parent_value - 1'000);
     const auto result = submit(package({ tx }));
-    const auto row = query_.to_pool_row(query_.to_tx(tx->hash(false)));
+    const auto row = query_.pool.to_pool_row(query_.to_tx(tx->hash(false)));
     const auto [ec, worst, best] = get_unconfirmed_totals({ { row.value, 42u, {} } });
     BC_REQUIRE_EQUAL(result.first, node::error::success);
     BC_REQUIRE_EQUAL(ec, database::error::success);

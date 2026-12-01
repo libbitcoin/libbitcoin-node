@@ -189,13 +189,13 @@ bool chaser_transaction::sweep_relay(size_t slot) NOEXCEPT
 {
     database::tx_links links{};
     const auto& query = archive();
-    if (query.get_confirmable_txs(links))
+    if (query.pool.get_confirmable_txs(links))
         return false;
 
     const auto word = bit_right<uint64_t>(slot);
     for (const auto& link: links)
     {
-        const auto row = query.to_pool_row(link);
+        const auto row = query.pool.to_pool_row(link);
         if (row.is_terminal() || get_right(marks(row.value), slot))
             continue;
 
@@ -213,7 +213,7 @@ void chaser_transaction::do_set_relayed(size_t slot,
     const auto& query = archive();
     for (const auto& link: links)
     {
-        const auto row = query.to_pool_row(link);
+        const auto row = query.pool.to_pool_row(link);
         if (!row.is_terminal())
             set_right_into(marks(row.value), slot);
     }
@@ -227,7 +227,7 @@ bool chaser_transaction::relay(const database::tx_links& links,
     BC_ASSERT(stranded());
     using algorithm = pool::algorithm;
     database::pooled_rows rows{};
-    if (archive().get_pooled_ancestry(rows, links))
+    if (archive().pool.get_pooled_ancestry(rows, links))
         return false;
 
     const auto limit = block_limit().weight;

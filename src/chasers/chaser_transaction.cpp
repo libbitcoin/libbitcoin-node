@@ -184,7 +184,7 @@ void chaser_transaction::do_organized(header_t link) NOEXCEPT
     if (is_indexing())
     {
         const auto start = now();
-        const auto applied = query.set_pool_block(link, true);
+        const auto applied = query.pool.set_pool_block(link, true);
         report(pool_scan::block_in, start);
         if (!applied)
         {
@@ -220,7 +220,7 @@ void chaser_transaction::do_reorganized(header_t link) NOEXCEPT
     if (is_indexing())
     {
         const auto start = now();
-        const auto applied = query.set_pool_block(link, false) &&
+        const auto applied = query.pool.set_pool_block(link, false) &&
             unvalidate(link);
 
         report(pool_scan::block_out, start);
