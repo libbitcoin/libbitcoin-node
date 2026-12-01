@@ -97,6 +97,13 @@ BC_AUTO_TEST_CASE(configuration__initialize__custom_signet__success_peer_identif
     BC_REQUIRE_EQUAL(instance.network.peer.identifier, from_little_endian<uint32_t>(bitcoin_hash(base16_chunk("0151"))));
 }
 
+BC_AUTO_TEST_CASE(configuration__initialize__signet_without_bip141__signet_unwitnessed)
+{
+    node::configuration instance(chain::selection::signet);
+    instance.bitcoin.forks.bip141 = false;
+    BC_REQUIRE_EQUAL(instance.initialize(), node::error::signet_unwitnessed);
+}
+
 BC_AUTO_TEST_CASE(configuration__initialize__silent_without_witness__silent_unwitnessed)
 {
     node::configuration instance(test::node_configuration());

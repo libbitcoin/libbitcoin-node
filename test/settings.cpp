@@ -116,6 +116,7 @@ BC_AUTO_TEST_CASE(settings__node__regtest_context__expected)
     BC_REQUIRE(node.network == system::chain::selection::regtest);
     BC_REQUIRE_EQUAL(node.maximum_concurrency, 50'000_u32);
     BC_REQUIRE_EQUAL(node.batch_verify, 1'000'000_u64);
+    BC_REQUIRE_EQUAL(node.currency_window_minutes, 0_u32);
 }
 
 BC_AUTO_TEST_CASE(settings__node__signet_context__expected)

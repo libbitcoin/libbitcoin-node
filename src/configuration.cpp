@@ -50,6 +50,9 @@ code configuration::initialize() NOEXCEPT
     if (node.provide_filters && node.limited_blocks)
         return error::filter_pruned;
 
+    if (bitcoin.forks.signet && !bitcoin.forks.bip141)
+        return error::signet_unwitnessed;
+
     if (node.pool.cutoff_rate_() > node.pool.minimum_fee_rate_())
         return error::excessive_cutoff;
 
