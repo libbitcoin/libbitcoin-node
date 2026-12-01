@@ -471,8 +471,8 @@ code chaser_transaction::extend(bool& covered, submission& set,
     const auto limit = block_limit();
     if (set.weight > limit.weight || set.sigops > limit.sigops)
     {
-        LOGN("Pool limit [" << encode_hash(tx.get_hash(false))
-            << "] running set over a block");
+        LOGP("Pool limit [" << encode_hash(tx.get_hash(false))
+            << "] running set over a block.");
         return database::error::pool_limit;
     }
 
@@ -485,7 +485,7 @@ code chaser_transaction::extend(bool& covered, submission& set,
     report(pool_scan::coverage, start);
     if (ec == database::error::pool_limit)
     {
-        LOGN("Pool limit [" << encode_hash(tx.get_hash(false)) << "] "
+        LOGP("Pool limit [" << encode_hash(tx.get_hash(false)) << "] "
             << describe_limit(query, set.graph, set.given, limit,
                 settings.maximum_outcomes));
         return ec;

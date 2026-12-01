@@ -264,8 +264,8 @@ void protocol_transaction_out_106::send_transaction(const code& ec,
         if (ptr)
             break;
 
-        LOGV("Requested tx " << encode_hash(item.hash)
-            << " from [" << opposite() << "] not found.");
+        LOGV("Requested tx [" << encode_hash(item.hash)
+            << "] from [" << opposite() << "] not found.");
 
         // This tx could not have been advertised to the peer.
         if (!handle_unservable(item))
@@ -288,7 +288,7 @@ bool protocol_transaction_out_106::handle_unservable(
 {
     BC_ASSERT(stranded());
 
-    LOGR("Unservable tx " << encode_hash(item.hash) << " from ["
+    LOGR("Unservable tx [" << encode_hash(item.hash) << "] from ["
         << opposite() << "], stopping.");
 
     stop(system::error::not_found);

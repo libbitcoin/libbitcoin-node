@@ -237,7 +237,7 @@ void protocol_transaction_in_106::handle_request_timer(
 
     if (ec)
     {
-        LOGF("Tx request timer failure, " << ec.message());
+        LOGF("Tx request timer fault, " << ec.message());
         stop(ec);
         return;
     }

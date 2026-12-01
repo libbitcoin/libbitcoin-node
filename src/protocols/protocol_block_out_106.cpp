@@ -133,8 +133,8 @@ bool protocol_block_out_106::handle_receive_get_blocks(const code& ec,
     if (stopped(ec))
         return false;
 
-    LOGP("Get blocks above " << encode_hash(message->start_hash())
-        << " from [" << opposite() << "].");
+    LOGP("Get blocks above [" << encode_hash(message->start_hash())
+        << "] from [" << opposite() << "].");
 
     SEND(create_inventory(*message), handle_send, _1);
     return true;
@@ -218,7 +218,7 @@ void protocol_block_out_106::send_block(const code& ec, size_t index,
 
     if (!out.block.is_valid())
     {
-        LOGV("Requested block " << encode_hash(item.hash) << " from ["
+        LOGV("Requested block [" << encode_hash(item.hash) << "] from ["
             << opposite() << "] not obtained.");
 
         if (handle_unservable(item))
@@ -240,7 +240,7 @@ bool protocol_block_out_106::is_servable(const hash_digest& LOG_ONLY(hash),
     // A hash that resolves to no header is ordinary peer input.
     if (link.is_terminal())
     {
-        LOGV("Requested block " << encode_hash(hash) << " from ["
+        LOGV("Requested block [" << encode_hash(hash) << "] from ["
             << opposite() << "] not stored.");
         return false;
     }
@@ -249,14 +249,14 @@ bool protocol_block_out_106::is_servable(const hash_digest& LOG_ONLY(hash),
     // This block could not have been advertised to the peer.
     if (!query.is_associated(link))
     {
-        LOGV("Requested block " << encode_hash(hash) << " from ["
+        LOGV("Requested block [" << encode_hash(hash) << "] from ["
             << opposite() << "] not found.");
         return false;
     }
 
     if (query.is_pruned(link))
     {
-        LOGV("Requested block " << encode_hash(hash) << " from ["
+        LOGV("Requested block [" << encode_hash(hash) << "] from ["
             << opposite() << "] pruned.");
         return false;
     }
@@ -270,7 +270,7 @@ bool protocol_block_out_106::handle_unservable(
 {
     BC_ASSERT(stranded());
 
-    LOGR("Unservable block " << encode_hash(item.hash) << " from ["
+    LOGR("Unservable block [" << encode_hash(item.hash) << "] from ["
         << opposite() << "], stopping.");
 
     stop(system::error::not_found);

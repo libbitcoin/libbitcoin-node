@@ -58,7 +58,7 @@ void protocol_performer::handle_performance_timer(const code& ec) NOEXCEPT
 
     if (ec)
     {
-        LOGF("Performance timer failure, " << ec.message());
+        LOGF("Performance timer fault, " << ec.message());
         stop(ec);
         return;
     }
