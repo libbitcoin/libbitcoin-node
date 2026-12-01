@@ -43,6 +43,18 @@ public:
     }
 
     using node::protocol::connect;
+    using node::protocol::minimum_fee_rate;
+    using node::protocol::demand_template;
+    using node::protocol::template_generation;
+    using node::protocol::estimate;
+    using node::protocol::get_confirmable_txs;
+    using node::protocol::get_confirmable_fees;
+    using node::protocol::get_unconfirmed_totals;
+    using node::protocol::organize_submitted;
+    using node::protocol::prioritize;
+    using node::protocol::get_minimum_work;
+    using node::protocol::submit;
+    using node::protocol::notify_one;
 };
 
 class session_broadcaster
@@ -499,6 +511,147 @@ BC_AUTO_TEST_CASE(protocol__connect__refused_endpoint__handler_error)
     });
 
     BC_REQUIRE(promise.get_future().get());
+}
+
+BC_AUTO_TEST_CASE(protocol__minimum_fee_rate__not_current__max_money)
+{
+    const session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    BC_REQUIRE_EQUAL(protocol.minimum_fee_rate(), config_.bitcoin.max_money());
+}
+
+BC_AUTO_TEST_CASE(protocol__demand_template__undemand__zero_generation)
+{
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.demand_template(false);
+    BC_REQUIRE_EQUAL(protocol.template_generation(), 0u);
+}
+
+BC_AUTO_TEST_CASE(protocol__estimate__disabled__estimate_disabled)
+{
+    std::promise<code> promise{};
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.estimate(1, estimate_mode::basic, [&](const code& ec, uint64_t) NOEXCEPT
+    {
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE_EQUAL(promise.get_future().get(), error::estimate_disabled);
+}
+
+BC_AUTO_TEST_CASE(protocol__get_confirmable_txs__not_pooling__pooling_disabled)
+{
+    std::promise<code> promise{};
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.get_confirmable_txs([&](const code& ec, const database::tx_links&) NOEXCEPT
+    {
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE_EQUAL(promise.get_future().get(), error::pooling_disabled);
+}
+
+BC_AUTO_TEST_CASE(protocol__get_confirmable_fees__not_pooling__pooling_disabled)
+{
+    std::promise<code> promise{};
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.get_confirmable_fees([&](const code& ec, const database::fee_rates&) NOEXCEPT
+    {
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE_EQUAL(promise.get_future().get(), error::pooling_disabled);
+}
+
+BC_AUTO_TEST_CASE(protocol__get_unconfirmed_totals__no_receipts__zero_totals)
+{
+    std::promise<code> promise{};
+    database::address_totals worst{};
+    database::address_totals best{};
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.get_unconfirmed_totals({}, [&](const code& ec, const database::address_totals& lower, const database::address_totals& upper) NOEXCEPT
+    {
+        worst = lower;
+        best = upper;
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE(!promise.get_future().get());
+    BC_REQUIRE_EQUAL(worst.funded_value, 0u);
+    BC_REQUIRE_EQUAL(best.funded_value, 0u);
+}
+
+BC_AUTO_TEST_CASE(protocol__organize_submitted__orphan__orphan_header)
+{
+    std::promise<code> promise{};
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.organize_submitted(system::to_shared(orphan), false, [&](const code& ec, size_t) NOEXCEPT
+    {
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE_EQUAL(promise.get_future().get(), error::orphan_header);
+}
+
+BC_AUTO_TEST_CASE(protocol__prioritize__unknown__not_found)
+{
+    std::promise<code> promise{};
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.prioritize(orphan.hash(), [&](const code& ec, size_t) NOEXCEPT
+    {
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE_EQUAL(promise.get_future().get(), database::error::not_found);
+}
+
+BC_AUTO_TEST_CASE(protocol__get_minimum_work__genesis__at_least_configured)
+{
+    std::promise<code> promise{};
+    uint256_t work{};
+    const uint256_t minimum = config_.bitcoin.minimum_work;
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.get_minimum_work([&](const code& ec, const uint256_t& value) NOEXCEPT
+    {
+        work = value;
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE(!promise.get_future().get());
+    BC_REQUIRE(work >= minimum);
+}
+
+BC_AUTO_TEST_CASE(protocol__submit__relay_disabled__pooling_disabled)
+{
+    std::promise<code> promise{};
+    const auto txs = system::to_shared<const system::chain::transaction_cptrs>();
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.submit(txs, false, [&](const code& ec, size_t) NOEXCEPT
+    {
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE_EQUAL(promise.get_future().get(), error::pooling_disabled);
+}
+
+BC_AUTO_TEST_CASE(protocol__notify_one__subscribed__notified)
+{
+    std::promise<object_key> keyed{};
+    std::promise<code> notified{};
+    const session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    network::io::post(node_.strand(), [&]() NOEXCEPT
+    {
+        keyed.set_value(session_.subscribe_chase([&](const code& ec, event_value value) NOEXCEPT
+        {
+            if (to_chase(value) != chase::template_)
+                return true;
+
+            notified.set_value(ec);
+            return false;
+        }));
+    });
+
+    protocol.notify_one(keyed.get_future().get(), error::orphan_header, chases::template_{ 42 });
+    BC_REQUIRE_EQUAL(notified.get_future().get(), error::orphan_header);
 }
 
 BC_AUTO_TEST_SUITE_END()
