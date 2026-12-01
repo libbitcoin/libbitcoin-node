@@ -134,12 +134,12 @@ void chaser_validate::validate_block(const header_link& link,
 
         if (pooled)
         {
-            LOGN("Validated pooled block [" << ctx.height << "] of ("
+            LOGV("Validated pooled block [" << ctx.height << "] of ("
                 << query.get_tx_count(link) << ") txs" << timed);
         }
         else
         {
-            LOGN("Validated full block [" << ctx.height << "] of ("
+            LOGV("Validated full block [" << ctx.height << "] of ("
                 << query.get_tx_count(link) << ") txs with ("
                 << unpooled_count(query, link, ctx) << ") unpooled"
                 << timed);

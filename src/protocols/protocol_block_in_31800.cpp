@@ -159,7 +159,7 @@ void protocol_block_in_31800::do_report(count_t sequence) NOEXCEPT
     BC_ASSERT(stranded());
 
     // Uses application logging since it outputs to a runtime option.
-    LOGA("Work report [" << sequence << "] is (" << map_->size() << ") for ["
+    LOGN("Work report [" << sequence << "] is (" << map_->size() << ") for ["
         << opposite() << "].");
 }
 

@@ -157,7 +157,7 @@ void chaser_snapshot::do_trim() NOEXCEPT
     {
         // Trim may fail due to chain not coalesced following suspend, in which
         // case trimming is attempted on announce until success.
-        LOGF("Trim deferred, " << ec.message());
+        LOGN("Trim deferred, " << ec.message());
 
         if (running && ec == database::error::not_coalesced)
             resume();

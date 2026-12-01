@@ -95,7 +95,7 @@ code chaser_download::start() NOEXCEPT
     set_position(archive().get_fork());
     requested_ = advanced_ = position();
     const auto added = set_unassociated();
-    LOGN("Fork point (" << requested_ << ") unassociated (" << added << ").");
+    LOGV("Fork point (" << requested_ << ") unassociated (" << added << ").");
 
     SUBSCRIBE_CHASE(handle_chase, _1, _2);
     return error::success;

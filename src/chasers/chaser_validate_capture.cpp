@@ -40,7 +40,7 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 void chaser_validate::do_log(const script& ) NOEXCEPT
 {
     // Enable for a game of whack-a-mole.
-    ////LOGA("Sigop @ " << ctx.height << " -> "
+    ////LOGV("Sigop @ " << ctx.height << " -> "
     ////    << missed.to_string(flags::all_rules));
 }
 
@@ -160,13 +160,13 @@ std::string chaser_validate::log_ratio(const std::string& name,
 
 void chaser_validate::log_captures() const NOEXCEPT
 {
-    LOGN(log_ratio("Capture ecdsa....", counters_.ecdsa_,
+    LOGV(log_ratio("Capture ecdsa....", counters_.ecdsa_,
         counters_.ecdsa_     + counters_.missed_ecdsa_));
-    LOGN(log_ratio("Capture multisig.", counters_.multisig_,
+    LOGV(log_ratio("Capture multisig.", counters_.multisig_,
         counters_.multisig_  + counters_.missed_multisig_));
-    LOGN(log_ratio("Capture schnorr..", counters_.schnorr_,
+    LOGV(log_ratio("Capture schnorr..", counters_.schnorr_,
         counters_.schnorr_   + counters_.missed_schnorr_));
-    LOGN(log_ratio("Capture threshold", counters_.threshold_,
+    LOGV(log_ratio("Capture threshold", counters_.threshold_,
         counters_.threshold_ + counters_.missed_threshold_));
 }
 

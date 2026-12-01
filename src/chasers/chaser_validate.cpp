@@ -379,7 +379,8 @@ void chaser_validate::notify_block(const code& ec, size_t height,
     if (!startup)
         notify(ec, chases::valid{ possible_wide_cast<height_t>(height) });
     fire(events::block_validated, height);
-    LOGV("Block validated: " << height << (bypass ? " (bypass)" : ""));
+    LOGV("Block validated [" << height << "]"
+        << (bypass ? " (bypass)" : "") << ".");
 }
 
 // Overrides due to independent priority thread pool

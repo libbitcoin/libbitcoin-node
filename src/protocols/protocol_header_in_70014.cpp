@@ -255,7 +255,7 @@ void protocol_header_in_70014::collect(const compact_block& message,
     if ((block.missing.size() * 100u) > (block.txs.size() * percent))
     {
         const auto count = block.txs.size();
-        LOGN("Compact block [" << encode_hash(block.hash) << ":"
+        LOGP("Compact block [" << encode_hash(block.hash) << ":"
             << block.height << "] unfilled ("
             << (count - block.unpooled.size()) << "/" << count << ") from ["
             << opposite() << "].");
@@ -573,7 +573,7 @@ void protocol_header_in_70014::do_submit_compact(const code& ec,
         return;
     }
 
-    LOGN("Compact block [" << encode_hash(hash) << ":" << height
+    LOGP("Compact block [" << encode_hash(hash) << ":" << height
         << "] filled (" << pooled << "/" << count << ") from ["
         << opposite() << "].");
 }

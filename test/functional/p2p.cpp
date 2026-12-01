@@ -189,6 +189,22 @@ struct p2p_regtest_sampled_setup_fixture
     }
 };
 
+// A limited node with compact blocks enabled and block 1 archived pruned.
+struct p2p_limited_compact_setup_fixture
+  : p2p_setup_fixture
+{
+    inline p2p_limited_compact_setup_fixture()
+      : p2p_setup_fixture(
+            p2p_limited_setup_fixture::pruned,
+            [](configuration& config)
+            {
+                config.node.limited_blocks = true;
+                config.network.enable_compact = true;
+            })
+    {
+    }
+};
+
 // Node with compact blocks enabled,
 // blocks 1 and 2 unassociated candidates, not current.
 struct p2p_compact_not_current_setup_fixture
@@ -270,6 +286,26 @@ BC_FIXTURE_TEST_CASE(functional_p2p__get_data__pruned_block__not_found,
     BC_REQUIRE(message);
     BC_REQUIRE_EQUAL(message->items.size(), one);
     BC_REQUIRE(message->items.front().hash == hash);
+}
+
+BC_FIXTURE_TEST_CASE(functional_p2p__get_data__pruned_compact_block__not_sent, p2p_limited_compact_setup_fixture)
+{
+    BC_REQUIRE(handshake());
+
+    const auto hash = p2p_compact_setup_fixture::block1().hash();
+    send(get_data{ { { inventory_item::type_id::compact, hash } } }, node_version->value);
+    send(ping{ 42 }, node_version->value);
+    BC_REQUIRE(!received(compact_block::command, pong::command));
+}
+
+BC_FIXTURE_TEST_CASE(functional_p2p__get_compact_transactions__pruned_block__not_sent, p2p_limited_compact_setup_fixture)
+{
+    BC_REQUIRE(handshake());
+
+    const auto hash = p2p_compact_setup_fixture::block1().hash();
+    send(get_compact_transactions{ hash, { 0 } }, node_version->value);
+    send(ping{ 42 }, node_version->value);
+    BC_REQUIRE(!received(compact_transactions::command, pong::command));
 }
 
 BC_FIXTURE_TEST_CASE(functional_p2p__get_data__unassociated_block__not_found,

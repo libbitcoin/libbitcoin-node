@@ -612,7 +612,7 @@ bool chaser_header::set_reorganized(height_t candidate_height) NOEXCEPT
         return false;
 
     fire(events::header_reorganized, candidate_height);
-    LOGV("Header reorganized: " << candidate_height);
+    LOGV("Header reorganized [" << candidate_height << "].");
     return true;
 }
 
@@ -643,7 +643,7 @@ bool chaser_header::set_organized(const header_link& link,
         return false;
 
     fire(events::header_organized, candidate_height);
-    LOGV("Header organized: " << candidate_height);
+    LOGV("Header organized [" << candidate_height << "].");
     return true;
 }
 
@@ -660,7 +660,7 @@ code chaser_header::push_header(header_link& link, const header& header,
         return ec;
 
     fire(events::header_archived, ctx.height);
-    LOGV("Header archived: " << ctx.height);
+    LOGV("Header archived [" << ctx.height << "].");
     return set_organized(link, ctx.height) ? error::success : error::organize14;
 }
 
@@ -795,7 +795,7 @@ void chaser_header::prune_tree(const uint256_t& threshold) NOEXCEPT
 
     if (!is_zero(count))
     {
-        LOGN("Purged (" << count << ") headers under window at ["
+        LOGV("Purged (" << count << ") headers under window at ["
             << state_->height() << "].");
     }
 }
@@ -825,7 +825,7 @@ void chaser_header::prune_tree() NOEXCEPT
 
     if (!is_zero(count))
     {
-        LOGN("Purged (" << count << ") headers under checkpoint ["
+        LOGV("Purged (" << count << ") headers under checkpoint ["
             << active_checkpoint_ << "].");
     }
 }
@@ -941,7 +941,7 @@ void chaser_header::log_state_change(const chain_state& from,
             LOGN("Fork flags changed from ["
                 << prev << "] to ["
                 << next << "] at ["
-                << to.height() << ":" << encode_hash(to.hash()) << "].");
+                << encode_hash(to.hash()) << ":" << to.height() << "].");
         }
 
         if (from.minimum_block_version() != to.minimum_block_version())
@@ -949,7 +949,7 @@ void chaser_header::log_state_change(const chain_state& from,
             LOGN("Minimum block version changed from ["
                 << from.minimum_block_version() << "] to ["
                 << to.minimum_block_version()   << "] at ["
-                << to.height() << ":" << encode_hash(to.hash()) << "].");
+                << encode_hash(to.hash()) << ":" << to.height() << "].");
         }
     }
 }

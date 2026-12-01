@@ -401,7 +401,7 @@ bool full_node::resume() NOEXCEPT
         return false;
     }
 
-    LOGS("Resuming network.");
+    LOGN("Resuming network.");
     const auto resumed = net::resume();
     notify(error::success, chases::resume{});
     return resumed;
@@ -410,7 +410,7 @@ bool full_node::resume() NOEXCEPT
 // This is just a best effort, the call may have to be repeated.
 void full_node::suspend(const code& ec) NOEXCEPT
 {
-    LOGS("Suspending network, " << ec.message());
+    LOGN("Suspending network, " << ec.message());
     net::suspend(ec);
     notify(error::suspended_channel, chases::suspend{});
 }

@@ -40,69 +40,46 @@ BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 // First measured component over a limit, its check, counts and members
 // (K candidate, otherwise pooled wtxid).
 static std::string describe_limit(const node::query& query,
-    const node::query::pool_graph& graph, size_t given,
+    const database::pool_graph& graph, size_t given,
     const pool::algorithm::totals_t& limit, size_t maximum_outcomes) NOEXCEPT
 {
     using algorithm = pool::algorithm;
-    const auto& g = graph.graph;
-    const auto rows = g.table.cells.size();
-    const auto members = [&](const algorithm::component_t& component)
-        NOEXCEPT
+    using check = database::pool_limit::check;
+    database::pool_limit over{};
+    if (const auto ec = query.get_pool_limit(over, graph, given, limit,
+        maximum_outcomes))
+        return ec.message();
+
+    if (over.failed == check::none)
+        return "no component over a limit";
+
+    std::ostringstream members{};
+    const auto& component = over.component;
+    for (size_t at{}; at < component.count; ++at)
     {
-        std::ostringstream out{};
-        for (size_t at{}; at < component.count; ++at)
-        {
-            const auto row = component.rows[at];
-            if (row >= rows)
-            {
-                out << " K" << (row - rows);
-                continue;
-            }
-
-            out << " " << encode_hash(query.get_wtxid_key(
-                database::pool_link{ row }));
-        }
-
-        return out.str();
-    };
-
-    std::ostringstream out{};
-    for (auto at = given; at < graph.candidates.size(); ++at)
-    {
-        algorithm::component_t component{};
-        const auto candidate = graph.candidates.at(at);
-        if (!algorithm::collect(component, g, candidate))
-        {
-            out << "candidate " << at << " collect over "
-                << algorithm::maximum_members << " members:"
-                << members(component);
-            return out.str();
-        }
-
-        if (!algorithm::relate(component, g))
-        {
-            out << "candidate " << at << " relate over "
-                << algorithm::maximum_members << " contests, members "
-                << component.count << ":" << members(component);
-            return out.str();
-        }
-
-        algorithm::totals_t sum{};
-        const auto ancestry = is_zero(component.contests) ||
-            algorithm::ancestry(sum, g, component, limit);
-        const auto outcomes = algorithm::outcomes(component);
-        if (!ancestry || is_zero(maximum_outcomes))
-        {
-            out << "candidate " << at << (ancestry ? " outcomes " :
-                " ancestry ") << "members " << component.count
-                << " contests " << component.contests << " outcomes "
-                << outcomes << " weight " << sum.weight << " sigops "
-                << sum.sigops << ":" << members(component);
-            return out.str();
-        }
+        const auto row = component.rows.at(at);
+        if (row >= graph.table_rows)
+            members << " K" << (row - graph.table_rows);
+        else
+            members << " " << encode_hash(over.wtxids.at(at));
     }
 
-    return "no component over a limit";
+    std::ostringstream out{};
+    out << "candidate " << over.candidate;
+    if (over.failed == check::collect)
+        out << " collect over " << algorithm::maximum_members << " members:";
+    else if (over.failed == check::relate)
+        out << " relate over " << algorithm::maximum_members
+            << " contests, members " << component.count << ":";
+    else
+        out << (over.failed == check::outcomes ? " outcomes " : " ancestry ")
+            << "members " << component.count << " contests "
+            << component.contests << " outcomes " << over.outcomes
+            << " weight " << over.sum.weight << " sigops " << over.sum.sigops
+            << ":";
+
+    out << members.str();
+    return out.str();
 }
 
 void chaser_transaction::submit(const transactions_cptr& txs, bool test,
@@ -471,8 +448,8 @@ code chaser_transaction::extend(bool& covered, submission& set,
     const auto limit = block_limit();
     if (set.weight > limit.weight || set.sigops > limit.sigops)
     {
-        LOGN("Pool limit [" << encode_hash(tx.get_hash(false))
-            << "] running set over a block");
+        LOGP("Pool limit [" << encode_hash(tx.get_hash(false))
+            << "] running set over a block.");
         return database::error::pool_limit;
     }
 
@@ -485,7 +462,7 @@ code chaser_transaction::extend(bool& covered, submission& set,
     report(pool_scan::coverage, start);
     if (ec == database::error::pool_limit)
     {
-        LOGN("Pool limit [" << encode_hash(tx.get_hash(false)) << "] "
+        LOGP("Pool limit [" << encode_hash(tx.get_hash(false)) << "] "
             << describe_limit(query, set.graph, set.given, limit,
                 settings.maximum_outcomes));
         return ec;
@@ -530,7 +507,6 @@ code chaser_transaction::restore(submission& set, size_t index) NOEXCEPT
 code chaser_transaction::clear(size_t& at, submission& set,
     size_t index) NOEXCEPT
 {
-    // The graph holds accessors, released before the index is written.
     if (set.test)
         set.given = set.graph.candidates.size();
     else

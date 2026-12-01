@@ -390,7 +390,8 @@ bool chaser_confirm::notify_block(const code& ec, size_t height,
     // CONFIRMABLE BLOCK
     notify(error::success, chases::confirmable{ link });
     fire(events::block_confirmed, height);
-    LOGV("Block confirmed: " << height << (bypass ? " (bypass)" : ""));
+    LOGV("Block confirmed [" << height << "]"
+        << (bypass ? " (bypass)" : "") << ".");
     return true;
 }
 
@@ -409,7 +410,7 @@ bool chaser_confirm::set_reorganized(const header_link& link,
     notify(error::success, chases::reorganized{ link });
     broadcast(link, false);
     fire(events::block_reorganized, confirmed_height);
-    LOGV("Block reorganized: " << confirmed_height);
+    LOGV("Block reorganized [" << confirmed_height << "].");
     return true;
 }
 
@@ -443,7 +444,7 @@ bool chaser_confirm::set_organized(const header_link& link,
     notify(error::success, chases::organized{ link });
     broadcast(link, true);
     fire(events::block_organized, confirmed_height);
-    LOGV("Block organized: " << confirmed_height);
+    LOGV("Block organized [" << confirmed_height << "].");
     fire_top(confirmed_height);
 
     if (confirmed_height == maximum_height_)
