@@ -32,6 +32,30 @@ using namespace std::placeholders;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
+// Closure reasons of node and store codes, otherwise other.
+static reasons::reason to_reason(const code& ec) NOEXCEPT
+{
+    if (node::error::error_category::contains(ec))
+    {
+        switch (static_cast<node::error::error_t>(ec.value()))
+        {
+            case node::error::slow_channel:
+                return reasons::slow;
+            case node::error::stalled_channel:
+                return reasons::stalled;
+            case node::error::exhausted_channel:
+                return reasons::exhausted;
+            default:
+                return reasons::other_node;
+        }
+    }
+
+    if (database::error::error_category::contains(ec))
+        return reasons::store;
+
+    return reasons::other;
+}
+
 // net::strand() is safe to call from constructor (non-virtual).
 full_node::full_node(query& query, const configuration& configuration,
     const logger& log) NOEXCEPT
@@ -49,6 +73,7 @@ full_node::full_node(query& query, const configuration& configuration,
     chaser_snapshot_(*this),
     chaser_storage_(*this)
 {
+    log.set_reasons(&to_reason);
 }
 
 full_node::~full_node() NOEXCEPT

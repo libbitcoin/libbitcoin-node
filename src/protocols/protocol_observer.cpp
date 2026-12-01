@@ -59,6 +59,7 @@ void protocol_observer::stopping(const code& ec) NOEXCEPT
 {
     // Unsubscriber race is ok.
     BC_ASSERT(stranded());
+    fire(events::channel_closed, ec);
     unsubscribe_chase();
     protocol_peer::stopping(ec);
 }

@@ -77,6 +77,7 @@ constexpr std::array<std::string_view, add1(events::unknown)> names
     "tx_dropped",
     "tx_refused",
     "tx_unserved",
+    "channel_closed",
 
     "unknown"
 };

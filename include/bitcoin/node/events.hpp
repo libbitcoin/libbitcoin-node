@@ -88,6 +88,7 @@ enum events : uint8_t
     tx_dropped,             // peer dropped for a tx set (set size)
     tx_refused,             // tx set not admitted in full, peer kept (set size)
     tx_unserved,            // requested txs not sent by the peer (count)
+    channel_closed,         // peer channel closed (closure reason)
 
     unknown
 };
