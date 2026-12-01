@@ -118,9 +118,9 @@ settings::settings(chain::selection context) NOEXCEPT
 {
     network = context;
 
-    // Test network blocks are small, so the download window is raised.
     switch (context)
     {
+        // Test network blocks are small, so the download window is raised.
         case chain::selection::testnet3:
         {
             maximum_concurrency = 1'000'000;
@@ -131,6 +131,12 @@ settings::settings(chain::selection context) NOEXCEPT
         case chain::selection::testnet5:
         {
             maximum_concurrency = 100'000;
+            break;
+        }
+
+        case chain::selection::regtest:
+        {
+            currency_window_minutes = 0;
             break;
         }
 
