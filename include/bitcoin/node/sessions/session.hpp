@@ -167,7 +167,7 @@ public:
     void get_confirmable_fees(confirmable_fees_handler&& handler) NOEXCEPT;
 
     /// Totals of receipts, in conflict outcomes of least and greatest value.
-    void get_unconfirmed_totals(const database::pool_receipts& receipts,
+    void get_unconfirmed_totals(const pool_receipts_cptr& receipts,
         unconfirmed_totals_handler&& handler) NOEXCEPT;
 
     /// Handle performance, base returns false (implied terminate).

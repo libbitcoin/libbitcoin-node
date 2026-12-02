@@ -86,7 +86,7 @@ public:
         confirmable_fees_handler&& handler) NOEXCEPT;
 
     /// Totals of receipts, in conflict outcomes of least and greatest value.
-    virtual void get_unconfirmed_totals(const database::pool_receipts& receipts,
+    virtual void get_unconfirmed_totals(const pool_receipts_cptr& receipts,
         unconfirmed_totals_handler&& handler) NOEXCEPT;
 
     /// Count of changes to the pool (thread safe).
@@ -147,8 +147,7 @@ protected:
         const confirmable_txs_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_fees(
         const confirmable_fees_handler& handler) NOEXCEPT;
-    virtual void do_get_unconfirmed_totals(
-        const database::pool_receipts& receipts,
+    virtual void do_get_unconfirmed_totals(const pool_receipts_cptr& receipts,
         const unconfirmed_totals_handler& handler) NOEXCEPT;
 
     /// Recompute pool context and sweep index by it if due, closing pool if not

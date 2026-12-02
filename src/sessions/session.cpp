@@ -234,7 +234,7 @@ void session::get_confirmable_fees(confirmable_fees_handler&& handler) NOEXCEPT
     node_.get_confirmable_fees(std::move(handler));
 }
 
-void session::get_unconfirmed_totals(const database::pool_receipts& receipts,
+void session::get_unconfirmed_totals(const pool_receipts_cptr& receipts,
     unconfirmed_totals_handler&& handler) NOEXCEPT
 {
     node_.get_unconfirmed_totals(receipts, std::move(handler));

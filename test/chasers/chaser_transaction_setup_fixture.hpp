@@ -524,9 +524,9 @@ struct chaser_transaction_setup_fixture
     {
         std::promise<listed> promise{};
         node_.get_confirmable_txs([&](const code& ec,
-            const database::tx_links& links) NOEXCEPT
+            const node::tx_links_cptr& links) NOEXCEPT
         {
-            promise.set_value({ ec, links });
+            promise.set_value({ ec, links ? *links : database::tx_links{} });
         });
 
         return promise.get_future().get();
@@ -537,9 +537,9 @@ struct chaser_transaction_setup_fixture
     {
         std::promise<rated> promise{};
         node_.get_confirmable_fees([&](const code& ec,
-            const database::fee_rates& rates) NOEXCEPT
+            const node::fee_rates_cptr& rates) NOEXCEPT
         {
-            promise.set_value({ ec, rates });
+            promise.set_value({ ec, rates ? *rates : database::fee_rates{} });
         });
 
         return promise.get_future().get();
@@ -550,8 +550,9 @@ struct chaser_transaction_setup_fixture
     totaled get_unconfirmed_totals(const database::pool_receipts& receipts)
     {
         std::promise<totaled> promise{};
-        node_.get_unconfirmed_totals(receipts, [&](const code& ec,
-            const totals& worst, const totals& best) NOEXCEPT
+        node_.get_unconfirmed_totals(system::to_shared(receipts),
+            [&](const code& ec, const totals& worst,
+                const totals& best) NOEXCEPT
         {
             promise.set_value({ ec, worst, best });
         });

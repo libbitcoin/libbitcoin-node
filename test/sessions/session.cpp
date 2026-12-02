@@ -542,7 +542,7 @@ BC_AUTO_TEST_CASE(protocol__get_confirmable_txs__not_pooling__pooling_disabled)
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_confirmable_txs([&](const code& ec, const database::tx_links&) NOEXCEPT
+    protocol.get_confirmable_txs([&](const code& ec, const node::tx_links_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });
@@ -554,7 +554,7 @@ BC_AUTO_TEST_CASE(protocol__get_confirmable_fees__not_pooling__pooling_disabled)
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_confirmable_fees([&](const code& ec, const database::fee_rates&) NOEXCEPT
+    protocol.get_confirmable_fees([&](const code& ec, const node::fee_rates_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });
@@ -568,7 +568,7 @@ BC_AUTO_TEST_CASE(protocol__get_unconfirmed_totals__no_receipts__zero_totals)
     database::address_totals worst{};
     database::address_totals best{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_unconfirmed_totals({}, [&](const code& ec, const database::address_totals& lower, const database::address_totals& upper) NOEXCEPT
+    protocol.get_unconfirmed_totals(system::to_shared<database::pool_receipts>(), [&](const code& ec, const database::address_totals& lower, const database::address_totals& upper) NOEXCEPT
     {
         worst = lower;
         best = upper;

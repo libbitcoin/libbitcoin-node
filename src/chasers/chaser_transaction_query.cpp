@@ -124,7 +124,7 @@ void chaser_transaction::get_confirmable_fees(
 }
 
 void chaser_transaction::get_unconfirmed_totals(
-    const database::pool_receipts& receipts,
+    const pool_receipts_cptr& receipts,
     unconfirmed_totals_handler&& handler) NOEXCEPT
 {
     if (closed())
@@ -286,9 +286,9 @@ void chaser_transaction::do_get_confirmable_txs(
         return;
     }
 
-    database::tx_links links{};
+    const auto links = to_shared<database::tx_links>();
     const auto start = now();
-    const auto ec = archive().pool.get_confirmable_txs(links);
+    const auto ec = archive().pool.get_confirmable_txs(*links);
     report(pool_scan::confirmable, start);
     handler(ec, links);
 }
@@ -311,16 +311,16 @@ void chaser_transaction::do_get_confirmable_fees(
         return;
     }
 
-    database::fee_rates rates{};
+    const auto rates = to_shared<database::fee_rates>();
     const auto start = now();
-    const auto ec = archive().pool.get_confirmable_fees(rates);
+    const auto ec = archive().pool.get_confirmable_fees(*rates);
     report(pool_scan::confirmable, start);
     handler(ec, rates);
 }
 
 // private
 void chaser_transaction::do_get_unconfirmed_totals(
-    const database::pool_receipts& receipts,
+    const pool_receipts_cptr& receipts,
     const unconfirmed_totals_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -334,8 +334,8 @@ void chaser_transaction::do_get_unconfirmed_totals(
     database::address_totals worst{};
     database::address_totals best{};
     const auto& settings = node_settings().pool;
-    const auto ec = archive().pool.get_unconfirmed_totals(worst, best, receipts,
-        settings.maximum_outcomes);
+    const auto ec = archive().pool.get_unconfirmed_totals(worst, best,
+        *receipts, settings.maximum_outcomes);
     handler(ec, worst, best);
 }
 
