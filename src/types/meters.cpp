@@ -27,7 +27,7 @@ namespace node {
 
 using namespace system;
 constexpr auto relaxed = std::memory_order_relaxed;
-constexpr size_t events = node::events::unknown;
+constexpr size_t event_count = node::events::unknown;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
@@ -115,8 +115,8 @@ static kind to_kind(size_t event) NOEXCEPT
 
 static const auto kinds = []() NOEXCEPT
 {
-    std::array<kind, events> out{};
-    for (size_t event{}; event < events; ++event)
+    std::array<kind, event_count> out{};
+    for (size_t event{}; event < event_count; ++event)
         out.at(event) = to_kind(event);
 
     return out;
@@ -125,8 +125,8 @@ static const auto kinds = []() NOEXCEPT
 // Values per bucket limit unit.
 static const auto scales = []() NOEXCEPT
 {
-    std::array<double, events> out{};
-    for (size_t event{}; event < events; ++event)
+    std::array<double, event_count> out{};
+    for (size_t event{}; event < event_count; ++event)
         out.at(event) = (kinds.at(event) == kind::timespan) ?
             to_scale(to_event_name(event)) : 1.0;
 
@@ -179,7 +179,7 @@ bool meters::enabled() const NOEXCEPT
 
 void meters::accumulate(uint8_t event, uint64_t value) NOEXCEPT
 {
-    BC_ASSERT(event < events);
+    BC_ASSERT(event < event_count);
 
     switch (kinds.at(event))
     {
@@ -226,7 +226,7 @@ void meters::accumulate(uint8_t event, uint64_t value) NOEXCEPT
 std::string meters::render() const NOEXCEPT
 {
     std::string out{};
-    for (size_t event{}; event < events; ++event)
+    for (size_t event{}; event < event_count; ++event)
     {
         switch (kinds.at(event))
         {

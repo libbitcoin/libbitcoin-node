@@ -77,20 +77,23 @@ void chaser_stats::do_start() NOEXCEPT
     interest_ = emplace_shared<logger::interest>(log, measured,
         logger::topic::events);
 
-    auto handler = [measures = meters_](const code& ec, uint8_t event_,
-        uint64_t value, const logger::time&) NOEXCEPT
-    {
-        if (ec)
-            return false;
-
-        measures->accumulate(event_, value);
-        return true;
-    };
-
     meters_->enable();
-    log.subscribe_events(interest_, std::move(handler));
+    log.subscribe_events(interest_,
+        std::bind(&chaser_stats::handle_event, _1, _2, _3, _4, meters_));
     handle_diagnostics(network::error::operation_timeout);
     handle_totals_timer(network::error::operation_timeout);
+}
+
+// private/static
+// The meters are bound, as the logger outlives the node.
+bool chaser_stats::handle_event(const code& ec, uint8_t event_, uint64_t value,
+    const logger::time&, const meters::ptr& measures) NOEXCEPT
+{
+    if (ec)
+        return false;
+
+    measures->accumulate(event_, value);
+    return true;
 }
 
 // private

@@ -43,7 +43,7 @@ public:
     std::string render() const NOEXCEPT;
 
 private:
-    static constexpr size_t events = node::events::unknown;
+    static constexpr size_t event_count = node::events::unknown;
     static constexpr size_t buckets = 14;
     using counter = std::atomic<uint64_t>;
     using histogram = std::array<counter, buckets>;
@@ -57,9 +57,9 @@ private:
 
     // These are thread safe.
     std::atomic_bool enabled_{};
-    std::array<counter, events> counts_{};
-    std::array<counter, events> sums_{};
-    std::array<histogram, events> histograms_{};
+    std::array<counter, event_count> counts_{};
+    std::array<counter, event_count> sums_{};
+    std::array<histogram, event_count> histograms_{};
 };
 
 } // namespace node
