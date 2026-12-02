@@ -206,16 +206,16 @@ BC_AUTO_TEST_CASE(settings__batch_silent___cpu_unconfigured__false)
     BC_REQUIRE(!node.batch_silent_());
 }
 
-// [stats]
+// [metrics]
 
-BC_AUTO_TEST_CASE(settings__stats__default__expected)
+BC_AUTO_TEST_CASE(settings__metrics__default__expected)
 {
-    const node::settings::statistics stats{};
-    BC_REQUIRE(!stats.enabled);
-    BC_REQUIRE_EQUAL(stats.diagnostics_seconds, 60_u16);
-    BC_REQUIRE_EQUAL(stats.totals_seconds, 10_u16);
-    BC_REQUIRE(stats.diagnostics() == steady_clock::duration(seconds(60)));
-    BC_REQUIRE(stats.totals() == steady_clock::duration(seconds(10)));
+    const node::settings::metering metrics{};
+    BC_REQUIRE(!metrics.enabled);
+    BC_REQUIRE_EQUAL(metrics.diagnostics_seconds, 60_u16);
+    BC_REQUIRE_EQUAL(metrics.totals_seconds, 10_u16);
+    BC_REQUIRE(metrics.diagnostics() == steady_clock::duration(seconds(60)));
+    BC_REQUIRE(metrics.totals() == steady_clock::duration(seconds(10)));
 }
 
 // [pool]

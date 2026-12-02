@@ -16,7 +16,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#include <bitcoin/node/chasers/chaser_stats.hpp>
+#include <bitcoin/node/chasers/chaser_metrics.hpp>
 
 #include <chrono>
 #include <mutex>
@@ -27,7 +27,7 @@
 namespace libbitcoin {
 namespace node {
 
-#define CLASS chaser_stats
+#define CLASS chaser_metrics
 
 using namespace system;
 using namespace network;
@@ -36,9 +36,9 @@ using namespace std::placeholders;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
-chaser_stats::chaser_stats(full_node& node) NOEXCEPT
+chaser_metrics::chaser_metrics(full_node& node) NOEXCEPT
   : chaser(node),
-    settings_(node.node_settings().stats),
+    settings_(node.node_settings().metrics),
     meters_(emplace_shared<meters>())
 {
 }
@@ -46,7 +46,7 @@ chaser_stats::chaser_stats(full_node& node) NOEXCEPT
 // start/stop
 // ----------------------------------------------------------------------------
 
-code chaser_stats::start() NOEXCEPT
+code chaser_metrics::start() NOEXCEPT
 {
     if (!settings_.enabled)
         return error::success;
@@ -61,13 +61,13 @@ code chaser_stats::start() NOEXCEPT
     return error::success;
 }
 
-void chaser_stats::stopping(const code& ec) NOEXCEPT
+void chaser_metrics::stopping(const code& ec) NOEXCEPT
 {
     POST(do_stopping, ec);
 }
 
 // private
-void chaser_stats::do_start() NOEXCEPT
+void chaser_metrics::do_start() NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -79,14 +79,14 @@ void chaser_stats::do_start() NOEXCEPT
 
     meters_->enable();
     log.subscribe_events(interest_,
-        std::bind(&chaser_stats::handle_event, _1, _2, _3, _4, meters_));
+        std::bind(&chaser_metrics::handle_event, _1, _2, _3, _4, meters_));
     handle_diagnostics(network::error::operation_timeout);
     handle_totals_timer(network::error::operation_timeout);
 }
 
 // private/static
 // The meters are bound, as the logger outlives the node.
-bool chaser_stats::handle_event(const code& ec, uint8_t event_, uint64_t value,
+bool chaser_metrics::handle_event(const code& ec, uint8_t event_, uint64_t value,
     const logger::time&, const meters::ptr& measures) NOEXCEPT
 {
     if (ec)
@@ -97,7 +97,7 @@ bool chaser_stats::handle_event(const code& ec, uint8_t event_, uint64_t value,
 }
 
 // private
-void chaser_stats::do_stopping(const code&) NOEXCEPT
+void chaser_metrics::do_stopping(const code&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -120,18 +120,18 @@ void chaser_stats::do_stopping(const code&) NOEXCEPT
 // properties
 // ----------------------------------------------------------------------------
 
-const meters::ptr& chaser_stats::metrics() const NOEXCEPT
+const meters::ptr& chaser_metrics::get_meters() const NOEXCEPT
 {
     return meters_;
 }
 
-chaser_stats::peers chaser_stats::get_peers() const NOEXCEPT
+chaser_metrics::peers chaser_metrics::get_peers() const NOEXCEPT
 {
     std::shared_lock lock{ mutex_ };
     return peers_;
 }
 
-chaser_stats::totals chaser_stats::get_totals() const NOEXCEPT
+chaser_metrics::totals chaser_metrics::get_totals() const NOEXCEPT
 {
     std::shared_lock lock{ mutex_ };
     return totals_;
@@ -141,7 +141,7 @@ chaser_stats::totals chaser_stats::get_totals() const NOEXCEPT
 // ----------------------------------------------------------------------------
 
 // private
-void chaser_stats::handle_diagnostics(const code& ec) NOEXCEPT
+void chaser_metrics::handle_diagnostics(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (closed() || !diagnostics_timer_ ||
@@ -150,7 +150,7 @@ void chaser_stats::handle_diagnostics(const code& ec) NOEXCEPT
 
     if (ec && ec != network::error::operation_timeout)
     {
-        LOGF("Stats chaser timer fault, " << ec.message());
+        LOGF("Metrics chaser timer fault, " << ec.message());
         return;
     }
 
@@ -166,14 +166,14 @@ void chaser_stats::handle_diagnostics(const code& ec) NOEXCEPT
 }
 
 // private
-void chaser_stats::handle_row(diagnostics::row&& row,
+void chaser_metrics::handle_row(diagnostics::row&& row,
     const rows_ptr& rows) NOEXCEPT
 {
     POST(do_add_row, std::move(row), rows);
 }
 
 // private
-void chaser_stats::do_add_row(const diagnostics::row& row,
+void chaser_metrics::do_add_row(const diagnostics::row& row,
     const rows_ptr& rows) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -181,13 +181,13 @@ void chaser_stats::do_add_row(const diagnostics::row& row,
 }
 
 // private
-void chaser_stats::handle_captured(const code&, const rows_ptr& rows) NOEXCEPT
+void chaser_metrics::handle_captured(const code&, const rows_ptr& rows) NOEXCEPT
 {
     POST(do_captured, rows);
 }
 
 // private
-void chaser_stats::do_captured(const rows_ptr& rows) NOEXCEPT
+void chaser_metrics::do_captured(const rows_ptr& rows) NOEXCEPT
 {
     BC_ASSERT(stranded());
     auto value = to_peers(*rows);
@@ -199,7 +199,7 @@ void chaser_stats::do_captured(const rows_ptr& rows) NOEXCEPT
 // ----------------------------------------------------------------------------
 
 // private
-void chaser_stats::handle_totals_timer(const code& ec) NOEXCEPT
+void chaser_metrics::handle_totals_timer(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (closed() || !totals_timer_ || ec == network::error::operation_canceled)
@@ -207,7 +207,7 @@ void chaser_stats::handle_totals_timer(const code& ec) NOEXCEPT
 
     if (ec && ec != network::error::operation_timeout)
     {
-        LOGF("Stats chaser timer fault, " << ec.message());
+        LOGF("Metrics chaser timer fault, " << ec.message());
         return;
     }
 
@@ -216,7 +216,7 @@ void chaser_stats::handle_totals_timer(const code& ec) NOEXCEPT
 }
 
 // private
-void chaser_stats::handle_totals(const code& ec,
+void chaser_metrics::handle_totals(const code& ec,
     const net::totals& value) NOEXCEPT
 {
     if (!ec)
@@ -226,7 +226,7 @@ void chaser_stats::handle_totals(const code& ec,
 }
 
 // private
-void chaser_stats::do_totals(const net::totals& value) NOEXCEPT
+void chaser_metrics::do_totals(const net::totals& value) NOEXCEPT
 {
     BC_ASSERT(stranded());
     totals next{ value, address_counts() };
@@ -238,7 +238,7 @@ void chaser_stats::do_totals(const net::totals& value) NOEXCEPT
 // ----------------------------------------------------------------------------
 
 // private/static
-chaser_stats::peers chaser_stats::to_peers(
+chaser_metrics::peers chaser_metrics::to_peers(
     const diagnostics::rows& rows) NOEXCEPT
 {
     using target = diagnostics::target;

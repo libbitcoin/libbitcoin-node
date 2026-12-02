@@ -62,8 +62,8 @@ src_libbitcoin_node_la_SOURCES = \
     ${srcdir}/../../src/chasers/chaser_confirm.cpp \
     ${srcdir}/../../src/chasers/chaser_download.cpp \
     ${srcdir}/../../src/chasers/chaser_header.cpp \
+    ${srcdir}/../../src/chasers/chaser_metrics.cpp \
     ${srcdir}/../../src/chasers/chaser_snapshot.cpp \
-    ${srcdir}/../../src/chasers/chaser_stats.cpp \
     ${srcdir}/../../src/chasers/chaser_storage.cpp \
     ${srcdir}/../../src/chasers/chaser_template.cpp \
     ${srcdir}/../../src/chasers/chaser_transaction.cpp \
@@ -163,8 +163,8 @@ include_bitcoin_node_chasers_HEADERS = \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_confirm.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_download.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_header.hpp \
+    ${srcdir}/../../include/bitcoin/node/chasers/chaser_metrics.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_snapshot.hpp \
-    ${srcdir}/../../include/bitcoin/node/chasers/chaser_stats.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_storage.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_template.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_transaction.hpp \
