@@ -61,11 +61,11 @@ public:
         virtual network::processing_priority thread_priority_() const NOEXCEPT;
     };
 
-    /// [stats] settings.
-    struct BCN_API statistics
+    /// [metrics] settings.
+    struct BCN_API metering
     {
-        DEFAULT_COPY_MOVE_DESTRUCT(statistics);
-        statistics() NOEXCEPT;
+        DEFAULT_COPY_MOVE_DESTRUCT(metering);
+        metering() NOEXCEPT;
 
         /// Properties.
         bool enabled;
@@ -83,8 +83,8 @@ public:
     /// The transaction pool.
     transaction_pool pool;
 
-    /// The node statistics.
-    statistics stats;
+    /// The node metrics.
+    metering metrics;
 
     /// Properties.
     uint32_t threads;

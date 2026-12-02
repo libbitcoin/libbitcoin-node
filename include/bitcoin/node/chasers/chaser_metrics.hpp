@@ -16,8 +16,8 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#ifndef LIBBITCOIN_NODE_CHASERS_CHASER_STATS_HPP
-#define LIBBITCOIN_NODE_CHASERS_CHASER_STATS_HPP
+#ifndef LIBBITCOIN_NODE_CHASERS_CHASER_METRICS_HPP
+#define LIBBITCOIN_NODE_CHASERS_CHASER_METRICS_HPP
 
 #include <shared_mutex>
 #include <bitcoin/node/chasers/chaser.hpp>
@@ -29,9 +29,9 @@ namespace node {
 
 class full_node;
 
-/// Collect node statistics: accumulated events, peer channel diagnostics and
+/// Collect node metrics: accumulated events, peer channel diagnostics and
 /// network totals, each collection on its own interval.
-class BCN_API chaser_stats
+class BCN_API chaser_metrics
   : public chaser
 {
 public:
@@ -62,15 +62,15 @@ public:
         network::config::address_counts addresses{};
     };
 
-    DELETE_COPY_MOVE_DESTRUCT(chaser_stats);
+    DELETE_COPY_MOVE_DESTRUCT(chaser_metrics);
 
-    chaser_stats(full_node& node) NOEXCEPT;
+    chaser_metrics(full_node& node) NOEXCEPT;
 
     code start() NOEXCEPT override;
     void stopping(const code& ec) NOEXCEPT override;
 
     /// Accumulated event measures (thread safe).
-    const meters::ptr& metrics() const NOEXCEPT;
+    const meters::ptr& get_meters() const NOEXCEPT;
 
     /// Copies of the last collected measures (thread safe).
     peers get_peers() const NOEXCEPT;
@@ -98,7 +98,7 @@ private:
     void do_totals(const network::net::totals& value) NOEXCEPT;
 
     // These are thread safe.
-    const settings::statistics& settings_;
+    const settings::metering& settings_;
     const meters::ptr meters_;
 
     // These are protected by strand.
