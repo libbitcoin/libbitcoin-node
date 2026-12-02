@@ -61,11 +61,30 @@ public:
         virtual network::processing_priority thread_priority_() const NOEXCEPT;
     };
 
+    /// [stats] settings.
+    struct BCN_API statistics
+    {
+        DEFAULT_COPY_MOVE_DESTRUCT(statistics);
+        statistics() NOEXCEPT;
+
+        /// Properties.
+        bool enabled;
+        uint16_t diagnostics_seconds;
+        uint16_t totals_seconds;
+
+        /// Helpers.
+        virtual network::steady_clock::duration diagnostics() const NOEXCEPT;
+        virtual network::steady_clock::duration totals() const NOEXCEPT;
+    };
+
     /// The network of the defaults.
     system::chain::selection network;
 
     /// The transaction pool.
     transaction_pool pool;
+
+    /// The node statistics.
+    statistics stats;
 
     /// Properties.
     uint32_t threads;

@@ -127,6 +127,22 @@ void chaser::broadcast(const network::wire_block::cptr& message) const NOEXCEPT
     node_.broadcast<network::wire_block>(message, {});
 }
 
+void chaser::broadcast(
+    const network::diagnostics::cptr& message) const NOEXCEPT
+{
+    node_.broadcast<network::diagnostics>(message, {});
+}
+
+void chaser::fetch_totals(network::net::totals_handler&& handler) NOEXCEPT
+{
+    node_.fetch_totals(std::move(handler));
+}
+
+network::config::address_counts chaser::address_counts() const NOEXCEPT
+{
+    return node_.address_counts();
+}
+
 bool chaser::wire_tx_demanded() const NOEXCEPT
 {
     return node_.wire_tx_demanded();

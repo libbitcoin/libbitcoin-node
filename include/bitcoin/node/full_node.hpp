@@ -207,6 +207,9 @@ public:
     ////const network::settings& network_settings() const NOEXCEPT override;
     virtual const node::settings& node_settings() const NOEXCEPT;
 
+    /// The node statistics collector.
+    virtual const chaser_stats& stats() const NOEXCEPT;
+
     /// The candidate|confirmed chain is current.
     virtual bool is_current_chain(bool confirmed) const NOEXCEPT;
 
@@ -281,6 +284,7 @@ private:
     chaser_template chaser_template_;
     chaser_snapshot chaser_snapshot_;
     chaser_storage chaser_storage_;
+    chaser_stats chaser_stats_;
     event_subscriber event_subscriber_{};
 };
 

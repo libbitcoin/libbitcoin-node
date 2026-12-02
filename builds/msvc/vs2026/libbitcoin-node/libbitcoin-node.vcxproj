@@ -119,6 +119,7 @@
     <ClCompile Include="..\..\..\..\src\chasers\chaser_download.cpp" />
     <ClCompile Include="..\..\..\..\src\chasers\chaser_header.cpp" />
     <ClCompile Include="..\..\..\..\src\chasers\chaser_snapshot.cpp" />
+    <ClCompile Include="..\..\..\..\src\chasers\chaser_stats.cpp" />
     <ClCompile Include="..\..\..\..\src\chasers\chaser_storage.cpp" />
     <ClCompile Include="..\..\..\..\src\chasers\chaser_template.cpp" />
     <ClCompile Include="..\..\..\..\src\chasers\chaser_transaction.cpp" />
@@ -166,6 +167,7 @@
     <ClCompile Include="..\..\..\..\src\sessions\session_manual.cpp" />
     <ClCompile Include="..\..\..\..\src\sessions\session_outbound.cpp" />
     <ClCompile Include="..\..\..\..\src\settings.cpp" />
+    <ClCompile Include="..\..\..\..\src\types\meters.cpp" />
     <ClCompile Include="..\..\..\..\src\types\rolling_bloom_filter.cpp" />
     <ClCompile Include="..\..\..\..\src\types\solo_spans.cpp" />
   </ItemGroup>
@@ -180,6 +182,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\node\chasers\chaser_download.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\chasers\chaser_header.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\chasers\chaser_snapshot.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\node\chasers\chaser_stats.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\chasers\chaser_storage.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\chasers\chaser_template.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\chasers\chaser_transaction.hpp" />
@@ -227,6 +230,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\block_template.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\constants.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\estimate_mode.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\node\types\meters.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\pool_event.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\pool_scan.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\relay_tier.hpp" />

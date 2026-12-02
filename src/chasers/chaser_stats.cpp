@@ -1,0 +1,292 @@
+/**
+ * Copyright (c) 2011-2026 libbitcoin developers
+ *
+ * This file is part of libbitcoin.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#include <bitcoin/node/chasers/chaser_stats.hpp>
+
+#include <chrono>
+#include <mutex>
+#include <bitcoin/node/chasers/chaser.hpp>
+#include <bitcoin/node/define.hpp>
+#include <bitcoin/node/full_node.hpp>
+
+namespace libbitcoin {
+namespace node {
+
+#define CLASS chaser_stats
+
+using namespace system;
+using namespace network;
+using namespace std::chrono;
+using namespace std::placeholders;
+
+BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
+
+chaser_stats::chaser_stats(full_node& node) NOEXCEPT
+  : chaser(node),
+    settings_(node.node_settings().stats),
+    meters_(emplace_shared<meters>())
+{
+}
+
+// start/stop
+// ----------------------------------------------------------------------------
+
+code chaser_stats::start() NOEXCEPT
+{
+    if (!settings_.enabled)
+        return error::success;
+
+    // Construct is too early to create the unstarted timers.
+    diagnostics_timer_ = std::make_shared<deadline>(log, strand(),
+        settings_.diagnostics());
+    totals_timer_ = std::make_shared<deadline>(log, strand(),
+        settings_.totals());
+
+    POST(do_start);
+    return error::success;
+}
+
+void chaser_stats::stopping(const code& ec) NOEXCEPT
+{
+    POST(do_stopping, ec);
+}
+
+// private
+void chaser_stats::do_start() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    // The events measured, below unknown.
+    const auto count = static_cast<size_t>(events::unknown);
+    const auto measured = sub1(power2<uint64_t>(count));
+    interest_ = emplace_shared<logger::interest>(log, measured,
+        logger::topic::events);
+
+    auto handler = [measures = meters_](const code& ec, uint8_t event_,
+        uint64_t value, const logger::time&) NOEXCEPT
+    {
+        if (ec)
+            return false;
+
+        measures->accumulate(event_, value);
+        return true;
+    };
+
+    meters_->enable();
+    log.subscribe_events(interest_, std::move(handler));
+    handle_diagnostics(network::error::operation_timeout);
+    handle_totals_timer(network::error::operation_timeout);
+}
+
+// private
+void chaser_stats::do_stopping(const code&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (interest_)
+        interest_->set(zero);
+
+    if (diagnostics_timer_)
+    {
+        diagnostics_timer_->stop();
+        diagnostics_timer_.reset();
+    }
+
+    if (totals_timer_)
+    {
+        totals_timer_->stop();
+        totals_timer_.reset();
+    }
+}
+
+// properties
+// ----------------------------------------------------------------------------
+
+const meters::ptr& chaser_stats::metrics() const NOEXCEPT
+{
+    return meters_;
+}
+
+chaser_stats::peers chaser_stats::get_peers() const NOEXCEPT
+{
+    std::shared_lock lock{ mutex_ };
+    return peers_;
+}
+
+chaser_stats::totals chaser_stats::get_totals() const NOEXCEPT
+{
+    std::shared_lock lock{ mutex_ };
+    return totals_;
+}
+
+// diagnostics
+// ----------------------------------------------------------------------------
+
+// private
+void chaser_stats::handle_diagnostics(const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed() || !diagnostics_timer_ ||
+        ec == network::error::operation_canceled)
+        return;
+
+    if (ec && ec != network::error::operation_timeout)
+    {
+        LOGF("Stats chaser timer fault, " << ec.message());
+        return;
+    }
+
+    // The round completes when the last channel releases the message.
+    const auto rows = to_shared<diagnostics::rows>();
+    const auto complete = emplace_shared<diagnostics::race>(
+        BIND(handle_captured, _1, rows));
+
+    broadcast(to_shared<diagnostics>(complete, BIND(handle_row, _1, rows),
+        diagnostics::target::all));
+
+    diagnostics_timer_->start(BIND(handle_diagnostics, _1));
+}
+
+// private
+void chaser_stats::handle_row(diagnostics::row&& row,
+    const rows_ptr& rows) NOEXCEPT
+{
+    POST(do_add_row, std::move(row), rows);
+}
+
+// private
+void chaser_stats::do_add_row(const diagnostics::row& row,
+    const rows_ptr& rows) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    rows->push_back(row);
+}
+
+// private
+void chaser_stats::handle_captured(const code&, const rows_ptr& rows) NOEXCEPT
+{
+    POST(do_captured, rows);
+}
+
+// private
+void chaser_stats::do_captured(const rows_ptr& rows) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    auto value = to_peers(*rows);
+    std::unique_lock lock{ mutex_ };
+    peers_ = std::move(value);
+}
+
+// totals
+// ----------------------------------------------------------------------------
+
+// private
+void chaser_stats::handle_totals_timer(const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed() || !totals_timer_ || ec == network::error::operation_canceled)
+        return;
+
+    if (ec && ec != network::error::operation_timeout)
+    {
+        LOGF("Stats chaser timer fault, " << ec.message());
+        return;
+    }
+
+    fetch_totals(BIND(handle_totals, _1, _2));
+    totals_timer_->start(BIND(handle_totals_timer, _1));
+}
+
+// private
+void chaser_stats::handle_totals(const code& ec,
+    const net::totals& value) NOEXCEPT
+{
+    if (!ec)
+    {
+        POST(do_totals, value);
+    }
+}
+
+// private
+void chaser_stats::do_totals(const net::totals& value) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    totals next{ value, address_counts() };
+    std::unique_lock lock{ mutex_ };
+    totals_ = std::move(next);
+}
+
+// utility
+// ----------------------------------------------------------------------------
+
+// private/static
+chaser_stats::peers chaser_stats::to_peers(
+    const diagnostics::rows& rows) NOEXCEPT
+{
+    using target = diagnostics::target;
+    const auto to_seconds = [](steady_clock::duration value) NOEXCEPT
+    {
+        return duration_cast<duration<double>>(value).count();
+    };
+
+    peers out{};
+    size_t pinged{};
+    double total_ping{};
+    for (const auto& row: rows)
+    {
+        out.inbound += to_int(row.group == target::inbound);
+        out.outbound += to_int(row.group == target::outbound);
+        out.manual += to_int(row.group == target::manual);
+        out.encrypted += to_int(row.encrypted);
+        out.bytes_sent += row.bytes_sent;
+        out.bytes_received += row.bytes_received;
+
+        for (size_t index{}; index < out.bytes_sent_by_message.size(); ++index)
+        {
+            out.bytes_sent_by_message.at(index) +=
+                row.bytes_sent_by_message.at(index);
+            out.bytes_received_by_message.at(index) +=
+                row.bytes_received_by_message.at(index);
+            out.messages_sent_by_message.at(index) +=
+                row.messages_sent_by_message.at(index);
+            out.messages_received_by_message.at(index) +=
+                row.messages_received_by_message.at(index);
+        }
+
+        if (is_zero(row.minimum_ping_time.count()))
+            continue;
+
+        const auto minimum = to_seconds(row.minimum_ping_time);
+        const auto ping = to_seconds(row.ping_time);
+        out.minimum_ping = is_zero(pinged) ? minimum :
+            std::min(out.minimum_ping, minimum);
+        out.maximum_ping = std::max(out.maximum_ping, ping);
+        total_ping += ping;
+        ++pinged;
+    }
+
+    if (!is_zero(pinged))
+        out.average_ping = total_ping / to_floating(pinged);
+
+    return out;
+}
+
+BC_POP_WARNING()
+
+} // namespace node
+} // namespace libbitcoin

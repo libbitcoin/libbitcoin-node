@@ -127,6 +127,16 @@ protected:
 
     /// Some channel demands wire tx|block broadcasts.
     virtual bool wire_tx_demanded() const NOEXCEPT;
+
+    /// Broadcast a diagnostics round to the peer channels.
+    virtual void broadcast(
+        const network::diagnostics::cptr& message) const NOEXCEPT;
+
+    /// Closed peer channel totals with the active channel identifiers.
+    virtual void fetch_totals(network::net::totals_handler&& handler) NOEXCEPT;
+
+    /// The number of pooled addresses by address type.
+    virtual network::config::address_counts address_counts() const NOEXCEPT;
     virtual bool wire_block_demanded() const NOEXCEPT;
 
     /// Strand.

@@ -71,7 +71,8 @@ full_node::full_node(query& query, const configuration& configuration,
     chaser_transaction_(*this),
     chaser_template_(*this),
     chaser_snapshot_(*this),
-    chaser_storage_(*this)
+    chaser_storage_(*this),
+    chaser_stats_(*this)
 {
     log.set_reasons(&to_reason);
 }
@@ -113,7 +114,8 @@ void full_node::do_start(const result_handler& handler) NOEXCEPT
         ((ec = chaser_transaction_.start())) ||
         ((ec = chaser_template_.start())) ||
         ((ec = chaser_snapshot_.start())) ||
-        ((ec = chaser_storage_.start())))
+        ((ec = chaser_storage_.start())) ||
+        ((ec = chaser_stats_.start())))
     {
         handler(ec);
         return;
@@ -160,6 +162,7 @@ void full_node::close() NOEXCEPT
     chaser_template_.stop();
     chaser_snapshot_.stop();
     chaser_storage_.stop();
+    chaser_stats_.stop();
 }
 
 // Base (net) invokes do_close().
@@ -176,6 +179,7 @@ void full_node::do_close() NOEXCEPT
     chaser_template_.stopping(network::error::service_stopped);
     chaser_snapshot_.stopping(network::error::service_stopped);
     chaser_storage_.stopping(network::error::service_stopped);
+    chaser_stats_.stopping(network::error::service_stopped);
 
     event_subscriber_.stop(network::error::service_stopped, chases::stop{});
     net::do_close();
@@ -563,6 +567,11 @@ const database::settings& full_node::database_settings() const NOEXCEPT
 const node::settings& full_node::node_settings() const NOEXCEPT
 {
     return config_.node;
+}
+
+const chaser_stats& full_node::stats() const NOEXCEPT
+{
+    return chaser_stats_;
 }
 
 bool full_node::is_current_chain(bool confirmed) const NOEXCEPT
