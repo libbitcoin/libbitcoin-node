@@ -102,6 +102,9 @@
     <ClCompile Include="..\..\..\..\test\test.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\test\types\meters.cpp">
+      <Filter>src\types</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\test\types\rolling_bloom_filter.cpp">
       <Filter>src\types</Filter>
     </ClCompile>

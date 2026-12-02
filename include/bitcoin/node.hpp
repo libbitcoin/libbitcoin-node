@@ -33,6 +33,7 @@
 #include <bitcoin/node/chasers/chaser_download.hpp>
 #include <bitcoin/node/chasers/chaser_header.hpp>
 #include <bitcoin/node/chasers/chaser_snapshot.hpp>
+#include <bitcoin/node/chasers/chaser_stats.hpp>
 #include <bitcoin/node/chasers/chaser_storage.hpp>
 #include <bitcoin/node/chasers/chaser_template.hpp>
 #include <bitcoin/node/chasers/chaser_transaction.hpp>
@@ -77,6 +78,7 @@
 #include <bitcoin/node/types/pool_scan.hpp>
 #include <bitcoin/node/types/relay_tier.hpp>
 #include <bitcoin/node/types/rolling_bloom_filter.hpp>
+#include <bitcoin/node/types/meters.hpp>
 #include <bitcoin/node/types/solo_spans.hpp>
 #include <bitcoin/node/types/type.hpp>
 #include <bitcoin/node/types/types.hpp>

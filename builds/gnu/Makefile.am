@@ -54,6 +54,7 @@ src_libbitcoin_node_la_SOURCES = \
     ${srcdir}/../../src/configuration.cpp \
     ${srcdir}/../../src/define.cpp \
     ${srcdir}/../../src/error.cpp \
+    ${srcdir}/../../src/events.cpp \
     ${srcdir}/../../src/full_node.cpp \
     ${srcdir}/../../src/settings.cpp \
     ${srcdir}/../../src/channels/channel_peer.cpp \
@@ -62,6 +63,7 @@ src_libbitcoin_node_la_SOURCES = \
     ${srcdir}/../../src/chasers/chaser_download.cpp \
     ${srcdir}/../../src/chasers/chaser_header.cpp \
     ${srcdir}/../../src/chasers/chaser_snapshot.cpp \
+    ${srcdir}/../../src/chasers/chaser_stats.cpp \
     ${srcdir}/../../src/chasers/chaser_storage.cpp \
     ${srcdir}/../../src/chasers/chaser_template.cpp \
     ${srcdir}/../../src/chasers/chaser_transaction.cpp \
@@ -103,6 +105,7 @@ src_libbitcoin_node_la_SOURCES = \
     ${srcdir}/../../src/sessions/session_inbound.cpp \
     ${srcdir}/../../src/sessions/session_manual.cpp \
     ${srcdir}/../../src/sessions/session_outbound.cpp \
+    ${srcdir}/../../src/types/meters.cpp \
     ${srcdir}/../../src/types/rolling_bloom_filter.cpp \
     ${srcdir}/../../src/types/solo_spans.cpp
 
@@ -161,6 +164,7 @@ include_bitcoin_node_chasers_HEADERS = \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_download.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_header.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_snapshot.hpp \
+    ${srcdir}/../../include/bitcoin/node/chasers/chaser_stats.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_storage.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_template.hpp \
     ${srcdir}/../../include/bitcoin/node/chasers/chaser_transaction.hpp \
@@ -222,6 +226,7 @@ include_bitcoin_node_types_HEADERS = \
     ${srcdir}/../../include/bitcoin/node/types/block_template.hpp \
     ${srcdir}/../../include/bitcoin/node/types/constants.hpp \
     ${srcdir}/../../include/bitcoin/node/types/estimate_mode.hpp \
+    ${srcdir}/../../include/bitcoin/node/types/meters.hpp \
     ${srcdir}/../../include/bitcoin/node/types/pool_event.hpp \
     ${srcdir}/../../include/bitcoin/node/types/pool_scan.hpp \
     ${srcdir}/../../include/bitcoin/node/types/relay_tier.hpp \
@@ -275,6 +280,7 @@ test_libbitcoin_node_test_SOURCES = \
     ${srcdir}/../../test/protocols/protocol.cpp \
     ${srcdir}/../../test/protocols/protocol_transaction.cpp \
     ${srcdir}/../../test/sessions/session.cpp \
+    ${srcdir}/../../test/types/meters.cpp \
     ${srcdir}/../../test/types/rolling_bloom_filter.cpp \
     ${srcdir}/../../test/types/solo_spans.cpp
 

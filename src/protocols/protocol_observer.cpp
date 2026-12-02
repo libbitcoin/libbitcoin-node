@@ -52,6 +52,7 @@ void protocol_observer::start() NOEXCEPT
 
     SUBSCRIBE_BROADCAST(network::diagnostics, handle_broadcast_diagnostics, _1, _2, _3);
     SUBSCRIBE_BROADCAST(network::terminator, handle_broadcast_terminator, _1, _2, _3);
+    fire(events::channel_opened, static_cast<size_t>(group()));
     protocol_peer::start();
 }
 
@@ -59,6 +60,7 @@ void protocol_observer::stopping(const code& ec) NOEXCEPT
 {
     // Unsubscriber race is ok.
     BC_ASSERT(stranded());
+    fire(events::channel_closed, ec);
     unsubscribe_chase();
     protocol_peer::stopping(ec);
 }
@@ -179,6 +181,8 @@ bool protocol_observer::handle_broadcast_diagnostics(const code& ec,
         .bytes_received = received(),
         .bytes_sent_by_message = sent_by_message(),
         .bytes_received_by_message = received_by_message(),
+        .messages_sent_by_message = messages_sent(),
+        .messages_received_by_message = messages_received(),
 
         .ping_time = ping_time(),
         .minimum_ping_time = minimum_ping_time(),

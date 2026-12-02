@@ -77,9 +77,29 @@ settings::transaction_pool::thread_priority_() const NOEXCEPT
         network::processing_priority::medium;
 }
 
+settings::statistics::statistics() NOEXCEPT
+  : enabled{ false },
+    diagnostics_seconds{ 60 },
+    totals_seconds{ 10 }
+{
+}
+
+network::steady_clock::duration
+settings::statistics::diagnostics() const NOEXCEPT
+{
+    return network::seconds(diagnostics_seconds);
+}
+
+network::steady_clock::duration
+settings::statistics::totals() const NOEXCEPT
+{
+    return network::seconds(totals_seconds);
+}
+
 settings::settings() NOEXCEPT
   : network{ chain::selection::none },
     pool{},
+    stats{},
     threads{ 0 },
     delay_inbound{ true },
     thread_priority{ true },

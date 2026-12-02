@@ -88,9 +88,14 @@ enum events : uint8_t
     tx_dropped,             // peer dropped for a tx set (set size)
     tx_refused,             // tx set not admitted in full, peer kept (set size)
     tx_unserved,            // requested txs not sent by the peer (count)
+    channel_opened,         // peer channel opened (diagnostics target)
+    channel_closed,         // peer channel closed (closure reason)
 
     unknown
 };
+
+/// The name of the event.
+BCN_API std::string_view to_string(events event) NOEXCEPT;
 
 } // namespace node
 } // namespace libbitcoin

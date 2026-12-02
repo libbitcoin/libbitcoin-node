@@ -169,8 +169,13 @@ uint64_t p2p_setup_fixture::fired_value(uint8_t event,
 {
     const auto value = std::make_shared<std::promise<uint64_t>>();
     auto done = value->get_future();
-    log_.subscribe_events([=](const code& ec, uint8_t event_, uint64_t value_,
-        const auto&) NOEXCEPT
+    const auto interest = system::emplace_shared<network::logger::interest>(
+        log_, system::bit_right<uint64_t>(event),
+        network::logger::topic::events);
+
+    // The handler holds the interest, released with the subscription.
+    log_.subscribe_events(interest, [=, held = interest](const code& ec,
+        uint8_t event_, uint64_t value_, const auto&) NOEXCEPT
     {
         if (!ec && event_ != event)
             return true;
