@@ -134,7 +134,7 @@ void chaser::broadcast(
     node_.broadcast<network::diagnostics>(message, {});
 }
 
-void chaser::fetch_totals(network::net::totals_handler&& handler) NOEXCEPT
+void chaser::fetch_totals(network::net::totals::handler&& handler) NOEXCEPT
 {
     node_.fetch_totals(std::move(handler));
 }

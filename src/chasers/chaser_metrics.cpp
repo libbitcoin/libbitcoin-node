@@ -217,7 +217,7 @@ void chaser_metrics::handle_totals_timer(const code& ec) NOEXCEPT
 
 // private
 void chaser_metrics::handle_totals(const code& ec,
-    const net::totals& value) NOEXCEPT
+    const net::totals::cptr& value) NOEXCEPT
 {
     if (!ec)
     {
@@ -226,10 +226,10 @@ void chaser_metrics::handle_totals(const code& ec,
 }
 
 // private
-void chaser_metrics::do_totals(const net::totals& value) NOEXCEPT
+void chaser_metrics::do_totals(const net::totals::cptr& value) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    totals next{ value, address_counts() };
+    totals next{ *value, address_counts() };
     std::unique_lock lock{ mutex_ };
     totals_ = std::move(next);
 }

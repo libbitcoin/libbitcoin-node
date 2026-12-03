@@ -134,7 +134,7 @@ protected:
         const network::diagnostics::cptr& message) const NOEXCEPT;
 
     /// Closed peer channel totals with the active channel identifiers.
-    virtual void fetch_totals(network::net::totals_handler&& handler) NOEXCEPT;
+    virtual void fetch_totals(network::net::totals::handler&& handler) NOEXCEPT;
 
     /// The number of pooled addresses by address type.
     virtual network::config::address_counts address_counts() const NOEXCEPT;
