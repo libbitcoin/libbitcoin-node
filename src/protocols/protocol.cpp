@@ -218,10 +218,10 @@ void protocol::submit_announced(const system::chain::transactions_cptr& txs,
 }
 
 void protocol::submit_compact(const system::chain::transactions_cptr& txs,
-    const database::tx_links& links, const database::header_link& link,
+    database::tx_links&& links, const database::header_link& link,
     submit_handler&& handler) NOEXCEPT
 {
-    session_->submit_compact(txs, links, link, std::move(handler));
+    session_->submit_compact(txs, std::move(links), link, std::move(handler));
 }
 
 bool protocol::archive_block(code& ec,

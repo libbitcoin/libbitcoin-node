@@ -86,12 +86,12 @@ void chaser_transaction::set_relay_rate(size_t slot, uint64_t rate) NOEXCEPT
 }
 
 void chaser_transaction::set_relayed(size_t slot,
-    const database::tx_links& links) NOEXCEPT
+    database::tx_links&& links) NOEXCEPT
 {
     if (closed() || slot >= relay_slots)
         return;
 
-    POST(do_set_relayed, slot, links);
+    POST(do_set_relayed, slot, std::move(links));
 }
 
 void chaser_transaction::relay_pool(size_t slot) NOEXCEPT

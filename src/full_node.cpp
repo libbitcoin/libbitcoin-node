@@ -237,10 +237,11 @@ void full_node::submit_announced(
 }
 
 void full_node::submit_compact(const system::chain::transactions_cptr& txs,
-    const database::tx_links& links, const database::header_link& link,
+    database::tx_links&& links, const database::header_link& link,
     submit_handler&& handler) NOEXCEPT
 {
-    chaser_transaction_.submit_compact(txs, links, link, std::move(handler));
+    chaser_transaction_.submit_compact(txs, std::move(links), link,
+        std::move(handler));
 }
 
 bool full_node::archive_block(code& ec,
@@ -336,9 +337,9 @@ void full_node::set_relay_rate(size_t slot, uint64_t rate) NOEXCEPT
 }
 
 void full_node::set_relayed(size_t slot,
-    const database::tx_links& links) NOEXCEPT
+    database::tx_links&& links) NOEXCEPT
 {
-    chaser_transaction_.set_relayed(slot, links);
+    chaser_transaction_.set_relayed(slot, std::move(links));
 }
 
 void full_node::relay_pool(size_t slot) NOEXCEPT

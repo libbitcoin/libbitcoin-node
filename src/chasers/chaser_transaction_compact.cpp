@@ -38,13 +38,13 @@ BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 // ----------------------------------------------------------------------------
 
 void chaser_transaction::submit_compact(const transactions_cptr& txs,
-    const database::tx_links& links, const database::header_link& link,
+    database::tx_links&& links, const database::header_link& link,
     submit_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_submit_compact, txs, links, link, std::move(handler));
+    POST(do_submit_compact, txs, std::move(links), link, std::move(handler));
 }
 
 // Compact block is not filled while a block archives off strand, so a block

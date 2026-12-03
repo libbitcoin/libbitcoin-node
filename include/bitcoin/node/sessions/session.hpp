@@ -72,7 +72,7 @@ public:
     /// Validate, archive and associate txs of identified compact block, in
     /// block order, txs filling terminal links.
     virtual void submit_compact(const system::chain::transactions_cptr& txs,
-        const database::tx_links& links, const database::header_link& link,
+        database::tx_links&& links, const database::header_link& link,
         submit_handler&& handler) NOEXCEPT;
 
     /// Archive and associate txs of identified block, on calling thread (true)
@@ -111,7 +111,7 @@ public:
 
     /// Mark the pooled txs as held by the relay slot's peer.
     virtual void set_relayed(size_t slot,
-        const database::tx_links& links) NOEXCEPT;
+        database::tx_links&& links) NOEXCEPT;
 
     /// Relay to the slot's peer the pooled txs it lacks that clear its rate.
     virtual void relay_pool(size_t slot) NOEXCEPT;

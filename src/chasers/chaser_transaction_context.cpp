@@ -236,27 +236,27 @@ void chaser_transaction::start_revalidation() NOEXCEPT
 
     context_.revalidating = true;
     network::io::post(revalidation_threadpool_.service(),
-        BIND(do_revalidate, std::move(links), context_.pool));
+        BIND(do_revalidate, to_shared(std::move(links)), context_.pool));
 }
 
 // Revalidation is admission under context, as confirmation of what a row spends
 // may differ from when it was pooled. Sigops are counted under flags of
 // context, so a passing tx is counted again.
-void chaser_transaction::do_revalidate(const database::tx_links& links,
+void chaser_transaction::do_revalidate(const tx_links_cptr& links,
     const chain::context& ctx) NOEXCEPT
 {
     const auto& query = archive();
     const auto bip16 = ctx.is_enabled(flags::bip16_rule);
     const auto bip141 = ctx.is_enabled(flags::bip141_rule);
-    data_chunk passed(links.size());
-    std::vector<size_t> sigops(links.size());
-    std::for_each(poolstl::execution::par, links.cbegin(), links.cend(),
+    data_chunk passed(links->size());
+    std::vector<size_t> sigops(links->size());
+    std::for_each(poolstl::execution::par, links->cbegin(), links->cend(),
         [&](const auto& link) NOEXCEPT
         {
             if (stopping_)
                 return;
 
-            const auto offset = std::distance(links.data(), &link);
+            const auto offset = std::distance(links->data(), &link);
             const auto at = sign_cast<size_t>(offset);
             const auto tx = query.get_transaction(link, true);
             if (!tx || accept(*tx, ctx) || !spends_held(*tx) ||
@@ -272,7 +272,7 @@ void chaser_transaction::do_revalidate(const database::tx_links& links,
 
 // Pool context may have moved under revalidation, and a reorganization under
 // it may have unvalidated a row it passed.
-void chaser_transaction::do_revalidated(const database::tx_links& links,
+void chaser_transaction::do_revalidated(const tx_links_cptr& links,
     const data_chunk& passed, const std::vector<size_t>& sigops,
     const chain::context& ctx) NOEXCEPT
 {
@@ -294,12 +294,12 @@ void chaser_transaction::do_revalidated(const database::tx_links& links,
 
     database::tx_links valid{};
     std::vector<size_t> counts{};
-    for (size_t at{}; at < links.size(); ++at)
+    for (size_t at{}; at < links->size(); ++at)
     {
         if (is_zero(passed.at(at)))
             continue;
 
-        valid.push_back(links.at(at));
+        valid.push_back(links->at(at));
         counts.push_back(sigops.at(at));
     }
 
@@ -311,7 +311,7 @@ void chaser_transaction::do_revalidated(const database::tx_links& links,
         return;
     }
 
-    LOGN("Revalidated (" << count << ") of (" << links.size()
+    LOGN("Revalidated (" << count << ") of (" << links->size()
         << ") pooled txs.");
 
     context_.due = true;

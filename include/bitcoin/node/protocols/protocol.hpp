@@ -166,7 +166,7 @@ protected:
     /// Validate, archive and associate txs of identified compact block, in
     /// block order, txs filling terminal links.
     virtual void submit_compact(const system::chain::transactions_cptr& txs,
-        const database::tx_links& links, const database::header_link& link,
+        database::tx_links&& links, const database::header_link& link,
         submit_handler&& handler) NOEXCEPT;
 
     /// Archive and associate txs of identified block, on calling thread (true)

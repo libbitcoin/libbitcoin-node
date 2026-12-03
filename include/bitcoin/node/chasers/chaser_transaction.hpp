@@ -58,7 +58,7 @@ public:
     /// Validate, archive and associate txs of identified compact block, in
     /// block order, txs filling terminal links.
     virtual void submit_compact(const system::chain::transactions_cptr& txs,
-        const database::tx_links& links, const database::header_link& link,
+        database::tx_links&& links, const database::header_link& link,
         submit_handler&& handler) NOEXCEPT;
 
     /// Archive and associate txs of identified block. Not pooling, on calling
@@ -109,7 +109,7 @@ public:
 
     /// Mark the pooled txs as held by the slot's peer.
     virtual void set_relayed(size_t slot,
-        const database::tx_links& links) NOEXCEPT;
+        database::tx_links&& links) NOEXCEPT;
 
     /// Relay to the slot's peer the pooled txs it lacks that clear its rate.
     virtual void relay_pool(size_t slot) NOEXCEPT;
@@ -190,11 +190,11 @@ protected:
     virtual void do_scanned(bool mapped) NOEXCEPT;
 
     /// Revalidate the pooled txs under the context (revalidation threadpool).
-    virtual void do_revalidate(const database::tx_links& links,
+    virtual void do_revalidate(const tx_links_cptr& links,
         const system::chain::context& ctx) NOEXCEPT;
 
     /// Restore the pooled txs that passed, if the context still holds.
-    virtual void do_revalidated(const database::tx_links& links,
+    virtual void do_revalidated(const tx_links_cptr& links,
         const system::data_chunk& passed, const std::vector<size_t>& sigops,
         const system::chain::context& ctx) NOEXCEPT;
 

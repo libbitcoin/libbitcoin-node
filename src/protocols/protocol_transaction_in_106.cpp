@@ -184,7 +184,7 @@ get_data protocol_transaction_in_106::create_get_data(
     }
 
     if (!known.empty())
-        set_relayed(known);
+        set_relayed(std::move(known));
 
     getter.items.shrink_to_fit();
     return getter;
