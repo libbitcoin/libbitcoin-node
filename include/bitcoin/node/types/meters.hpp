@@ -21,6 +21,7 @@
 
 #include <atomic>
 #include <bitcoin/node/events.hpp>
+#include <bitcoin/node/types/metric.hpp>
 
 namespace libbitcoin {
 namespace node {
@@ -39,6 +40,9 @@ public:
     /// Accumulate an event of the value.
     void accumulate(uint8_t event, uint64_t value) NOEXCEPT;
 
+    /// Append the measures as metric families.
+    void collect(metric_families& out) const NOEXCEPT;
+
     /// The measures in text exposition format.
     std::string render() const NOEXCEPT;
 
@@ -48,12 +52,14 @@ private:
     using counter = std::atomic<uint64_t>;
     using histogram = std::array<counter, buckets>;
 
-    void render_height(std::string& out, size_t event) const NOEXCEPT;
-    void render_count(std::string& out, size_t event) const NOEXCEPT;
-    void render_gauge(std::string& out, size_t event) const NOEXCEPT;
-    void render_reasons(std::string& out, size_t event) const NOEXCEPT;
-    void render_directions(std::string& out, size_t event) const NOEXCEPT;
-    void render_histogram(std::string& out, size_t event) const NOEXCEPT;
+    void collect_height(metric_families& out, size_t event) const NOEXCEPT;
+    void collect_count(metric_families& out, size_t event) const NOEXCEPT;
+    void collect_gauge(metric_families& out, size_t event) const NOEXCEPT;
+    void collect_reasons(metric_families& out, size_t event) const NOEXCEPT;
+    void collect_directions(metric_families& out,
+        size_t event) const NOEXCEPT;
+    void collect_histogram(metric_families& out,
+        size_t event) const NOEXCEPT;
 
     // These are thread safe.
     std::atomic_bool enabled_{};

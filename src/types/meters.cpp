@@ -223,70 +223,68 @@ void meters::accumulate(uint8_t event, uint64_t value) NOEXCEPT
     }
 }
 
-std::string meters::render() const NOEXCEPT
+void meters::collect(metric_families& out) const NOEXCEPT
 {
-    std::string out{};
     for (size_t event{}; event < event_count; ++event)
     {
         switch (kinds.at(event))
         {
             case kind::height:
-                render_height(out, event);
+                collect_height(out, event);
                 break;
             case kind::count:
-                render_count(out, event);
+                collect_count(out, event);
                 break;
             case kind::gauge:
-                render_gauge(out, event);
+                collect_gauge(out, event);
                 break;
             case kind::reason:
-                render_reasons(out, event);
+                collect_reasons(out, event);
                 break;
             case kind::direction:
-                render_directions(out, event);
+                collect_directions(out, event);
                 break;
             case kind::rate:
             case kind::timespan:
-                render_histogram(out, event);
+                collect_histogram(out, event);
                 break;
         }
     }
+}
 
-    return out;
+std::string meters::render() const NOEXCEPT
+{
+    metric_families families{};
+    collect(families);
+    return to_prometheus(families);
 }
 
 // private
 // ----------------------------------------------------------------------------
 
-void meters::render_height(std::string& out, size_t event) const NOEXCEPT
+void meters::collect_height(metric_families& out, size_t event) const NOEXCEPT
 {
-    const auto name = to_name(event);
-    const auto count = counts_.at(event).load(relaxed);
-    out += std::format("# TYPE {} counter\n", name);
-    out += std::format("{} {}\n", name, count);
+    auto& family = add_metric(out, to_name(event), metric::type::counter);
+    family.add(counts_.at(event).load(relaxed));
 }
 
 // A summary without quantiles, of the event count and the sum of its values.
-void meters::render_count(std::string& out, size_t event) const NOEXCEPT
+void meters::collect_count(metric_families& out, size_t event) const NOEXCEPT
 {
-    const auto name = to_name(event);
-    const auto count = counts_.at(event).load(relaxed);
-    const auto sum = sums_.at(event).load(relaxed);
-    out += std::format("# TYPE {} summary\n", name);
-    out += std::format("{}_sum {}\n", name, sum);
-    out += std::format("{}_count {}\n", name, count);
+    auto& family = add_metric(out, to_name(event), metric::type::summary);
+    family.add(sums_.at(event).load(relaxed), {}, "_sum");
+    family.add(counts_.at(event).load(relaxed), {}, "_count");
 }
 
-void meters::render_gauge(std::string& out, size_t event) const NOEXCEPT
+void meters::collect_gauge(metric_families& out, size_t event) const NOEXCEPT
 {
-    const auto name = to_name(event);
-    const auto value = sums_.at(event).load(relaxed);
-    out += std::format("# TYPE {} gauge\n", name);
-    out += std::format("{} {}\n", name, value);
+    auto& family = add_metric(out, to_name(event), metric::type::gauge);
+    family.add(sums_.at(event).load(relaxed));
 }
 
 // A counter per channel direction (diagnostics target).
-void meters::render_directions(std::string& out, size_t event) const NOEXCEPT
+void meters::collect_directions(metric_families& out,
+    size_t event) const NOEXCEPT
 {
     using target = network::diagnostics::target;
     constexpr std::array directions
@@ -296,63 +294,56 @@ void meters::render_directions(std::string& out, size_t event) const NOEXCEPT
         std::pair{ target::manual, "manual" }
     };
 
-    const auto name = to_name(event);
     const auto& slots = histograms_.at(event);
-    out += std::format("# TYPE {} counter\n", name);
-
+    auto& family = add_metric(out, to_name(event), metric::type::counter);
     for (const auto& [direction, label]: directions)
     {
         const auto index = static_cast<size_t>(direction);
-        const auto count = slots.at(index).load(relaxed);
-        out += std::format("{}{{direction=\"{}\"}} {}\n", name, label,
-            count);
+        family.add(slots.at(index).load(relaxed), { { "direction", label } });
     }
 }
 
 // A counter per closure reason, labeled by its published name.
-void meters::render_reasons(std::string& out, size_t event) const NOEXCEPT
+void meters::collect_reasons(metric_families& out,
+    size_t event) const NOEXCEPT
 {
     using reason = network::reasons::reason;
     static_assert(add1(reason::other) <= buckets);
 
-    const auto name = to_name(event);
     const auto& slots = histograms_.at(event);
-    out += std::format("# TYPE {} counter\n", name);
-
+    auto& family = add_metric(out, to_name(event), metric::type::counter);
     for (size_t value{}; value <= reason::other; ++value)
     {
-        const auto label = network::reasons::to_string(
-            static_cast<reason>(value));
-        const auto count = slots.at(value).load(relaxed);
-        out += std::format("{}{{reason=\"{}\"}} {}\n", name, label, count);
+        const std::string label{ network::reasons::to_string(
+            static_cast<reason>(value)) };
+        family.add(slots.at(value).load(relaxed), { { "reason", label } });
     }
 }
 
 // The count is the sum of the buckets, so the +Inf bucket always equals it.
-void meters::render_histogram(std::string& out, size_t event) const NOEXCEPT
+void meters::collect_histogram(metric_families& out,
+    size_t event) const NOEXCEPT
 {
     static_assert(add1(rates.size()) <= buckets);
     static_assert(add1(timespans.size()) <= buckets);
 
-    const auto name = to_name(event);
     const auto limits = to_limits(event);
     const auto& slots = histograms_.at(event);
-    out += std::format("# TYPE {} histogram\n", name);
+    auto& family = add_metric(out, to_name(event), metric::type::histogram);
 
     uint64_t count{};
     for (size_t bucket{}; bucket < limits.size(); ++bucket)
     {
         count += slots.at(bucket).load(relaxed);
-        out += std::format("{}_bucket{{le=\"{}\"}} {}\n", name,
-            limits[bucket].label, count);
+        const std::string label{ limits[bucket].label };
+        family.add(count, { { "le", label } }, "_bucket");
     }
 
     count += slots.at(limits.size()).load(relaxed);
     const auto value = sums_.at(event).load(relaxed);
-    const auto sum = to_floating(value) / scales.at(event);
-    out += std::format("{}_bucket{{le=\"+Inf\"}} {}\n", name, count);
-    out += std::format("{}_sum {}\n", name, sum);
-    out += std::format("{}_count {}\n", name, count);
+    family.add(count, { { "le", "+Inf" } }, "_bucket");
+    family.add(to_floating(value) / scales.at(event), {}, "_sum");
+    family.add(count, {}, "_count");
 }
 
 BC_POP_WARNING()
