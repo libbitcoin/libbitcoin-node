@@ -222,6 +222,9 @@
     <ClCompile Include="..\..\..\..\src\types\meters.cpp">
       <Filter>src\types</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\src\types\metric.cpp">
+      <Filter>src\types</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\src\types\rolling_bloom_filter.cpp">
       <Filter>src\types</Filter>
     </ClCompile>
@@ -405,6 +408,9 @@
       <Filter>include\bitcoin\node\types</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\meters.hpp">
+      <Filter>include\bitcoin\node\types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\node\types\metric.hpp">
       <Filter>include\bitcoin\node\types</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\pool_event.hpp">

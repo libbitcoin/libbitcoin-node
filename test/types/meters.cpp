@@ -53,6 +53,31 @@ BC_AUTO_TEST_CASE(meters__render__default__no_unknown)
     BC_REQUIRE(!contains(instance.render(), "unknown"));
 }
 
+BC_AUTO_TEST_CASE(meters__collect__default__family_per_event)
+{
+    const meters instance{};
+    metric_families families{};
+    instance.collect(families);
+    BC_REQUIRE_EQUAL(families.size(), static_cast<size_t>(events::unknown));
+    BC_REQUIRE_EQUAL(to_prometheus(families), instance.render());
+}
+
+BC_AUTO_TEST_CASE(meters__collect__count_events__summary_samples)
+{
+    meters instance{};
+    instance.accumulate(events::tx_refused, 3);
+    metric_families families{};
+    instance.collect(families);
+    const auto& family = families.at(events::tx_refused);
+    BC_REQUIRE_EQUAL(family.name, "bs_tx_refused");
+    BC_REQUIRE(family.kind == metric::type::summary);
+    BC_REQUIRE_EQUAL(family.samples.size(), 2u);
+    BC_REQUIRE_EQUAL(family.samples.at(0).suffix, "_sum");
+    BC_REQUIRE_EQUAL(std::get<uint64_t>(family.samples.at(0).value), 3u);
+    BC_REQUIRE_EQUAL(family.samples.at(1).suffix, "_count");
+    BC_REQUIRE_EQUAL(std::get<uint64_t>(family.samples.at(1).value), 1u);
+}
+
 BC_AUTO_TEST_CASE(meters__render__height_events__counted)
 {
     meters instance{};

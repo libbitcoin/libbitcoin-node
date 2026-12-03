@@ -168,6 +168,7 @@
     <ClCompile Include="..\..\..\..\src\sessions\session_outbound.cpp" />
     <ClCompile Include="..\..\..\..\src\settings.cpp" />
     <ClCompile Include="..\..\..\..\src\types\meters.cpp" />
+    <ClCompile Include="..\..\..\..\src\types\metric.cpp" />
     <ClCompile Include="..\..\..\..\src\types\rolling_bloom_filter.cpp" />
     <ClCompile Include="..\..\..\..\src\types\solo_spans.cpp" />
   </ItemGroup>
@@ -231,6 +232,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\constants.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\estimate_mode.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\meters.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\node\types\metric.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\pool_event.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\pool_scan.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\relay_tier.hpp" />
