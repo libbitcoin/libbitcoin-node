@@ -47,6 +47,8 @@ public:
         double minimum_ping{};
         double average_ping{};
         double maximum_ping{};
+        uint32_t oldest_created{};
+        uint32_t newest_created{};
         uint64_t bytes_sent{};
         uint64_t bytes_received{};
         counters bytes_sent_by_message{};

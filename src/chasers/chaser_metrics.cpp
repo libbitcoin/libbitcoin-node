@@ -256,6 +256,9 @@ chaser_metrics::peers chaser_metrics::to_peers(
         out.outbound += to_int(row.group == target::outbound);
         out.manual += to_int(row.group == target::manual);
         out.encrypted += to_int(row.encrypted);
+        out.oldest_created = is_zero(out.oldest_created) ? row.created :
+            std::min(out.oldest_created, row.created);
+        out.newest_created = std::max(out.newest_created, row.created);
         out.bytes_sent += row.bytes_sent;
         out.bytes_received += row.bytes_received;
 
