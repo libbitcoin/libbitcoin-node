@@ -82,10 +82,10 @@ void session::submit_announced(const transactions_cptr& txs, size_t slot,
 }
 
 void session::submit_compact(const transactions_cptr& txs,
-    const database::tx_links& links, const database::header_link& link,
+    database::tx_links&& links, const database::header_link& link,
     submit_handler&& handler) NOEXCEPT
 {
-    node_.submit_compact(txs, links, link, std::move(handler));
+    node_.submit_compact(txs, std::move(links), link, std::move(handler));
 }
 
 bool session::archive_block(code& ec,
@@ -159,9 +159,9 @@ void session::set_relay_rate(size_t slot, uint64_t rate) NOEXCEPT
 }
 
 void session::set_relayed(size_t slot,
-    const database::tx_links& links) NOEXCEPT
+    database::tx_links&& links) NOEXCEPT
 {
-    node_.set_relayed(slot, links);
+    node_.set_relayed(slot, std::move(links));
 }
 
 void session::relay_pool(size_t slot) NOEXCEPT
@@ -202,9 +202,10 @@ void session::unsubscribe_chase(object_key key) NOEXCEPT
 // Methods.
 // ----------------------------------------------------------------------------
 
-void session::get_template(block_template_handler&& handler) NOEXCEPT
+void session::get_template(bool detailed,
+    block_template_handler&& handler) NOEXCEPT
 {
-    node_.get_template(std::move(handler));
+    node_.get_template(detailed, std::move(handler));
 }
 
 void session::demand_template(bool demand) NOEXCEPT
@@ -233,7 +234,7 @@ void session::get_confirmable_fees(confirmable_fees_handler&& handler) NOEXCEPT
     node_.get_confirmable_fees(std::move(handler));
 }
 
-void session::get_unconfirmed_totals(const database::pool_receipts& receipts,
+void session::get_unconfirmed_totals(const pool_receipts_cptr& receipts,
     unconfirmed_totals_handler&& handler) NOEXCEPT
 {
     node_.get_unconfirmed_totals(receipts, std::move(handler));

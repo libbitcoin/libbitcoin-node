@@ -58,7 +58,7 @@ public:
     /// Validate, archive and associate txs of identified compact block, in
     /// block order, txs filling terminal links.
     virtual void submit_compact(const system::chain::transactions_cptr& txs,
-        const database::tx_links& links, const database::header_link& link,
+        database::tx_links&& links, const database::header_link& link,
         submit_handler&& handler) NOEXCEPT;
 
     /// Archive and associate txs of identified block. Not pooling, on calling
@@ -70,7 +70,8 @@ public:
         size_t height, bool prune, network::result_handler&& handler) NOEXCEPT;
 
     /// Build a template of pooled txs, parents first, and its height.
-    virtual void build_template(template_handler&& handler) NOEXCEPT;
+    virtual void build_template(bool detailed,
+        template_handler&& handler) NOEXCEPT;
 
     /// Lowest rate (per virtual kilobyte) confirmed by the target block.
     virtual void estimate(size_t target, estimate_mode mode,
@@ -85,7 +86,7 @@ public:
         confirmable_fees_handler&& handler) NOEXCEPT;
 
     /// Totals of receipts, in conflict outcomes of least and greatest value.
-    virtual void get_unconfirmed_totals(const database::pool_receipts& receipts,
+    virtual void get_unconfirmed_totals(const pool_receipts_cptr& receipts,
         unconfirmed_totals_handler&& handler) NOEXCEPT;
 
     /// Count of changes to the pool (thread safe).
@@ -108,7 +109,7 @@ public:
 
     /// Mark the pooled txs as held by the slot's peer.
     virtual void set_relayed(size_t slot,
-        const database::tx_links& links) NOEXCEPT;
+        database::tx_links&& links) NOEXCEPT;
 
     /// Relay to the slot's peer the pooled txs it lacks that clear its rate.
     virtual void relay_pool(size_t slot) NOEXCEPT;
@@ -138,15 +139,15 @@ protected:
         const database::header_link& link, bool strong, bool bypass,
         size_t height, bool prune,
         const network::result_handler& handler) NOEXCEPT;
-    virtual void do_build_template(const template_handler& handler) NOEXCEPT;
+    virtual void do_build_template(bool detailed,
+        const template_handler& handler) NOEXCEPT;
     virtual void do_estimate(size_t target, estimate_mode mode,
         const estimate_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_txs(
         const confirmable_txs_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_fees(
         const confirmable_fees_handler& handler) NOEXCEPT;
-    virtual void do_get_unconfirmed_totals(
-        const database::pool_receipts& receipts,
+    virtual void do_get_unconfirmed_totals(const pool_receipts_cptr& receipts,
         const unconfirmed_totals_handler& handler) NOEXCEPT;
 
     /// Recompute pool context and sweep index by it if due, closing pool if not
@@ -189,11 +190,11 @@ protected:
     virtual void do_scanned(bool mapped) NOEXCEPT;
 
     /// Revalidate the pooled txs under the context (revalidation threadpool).
-    virtual void do_revalidate(const database::tx_links& links,
+    virtual void do_revalidate(const tx_links_cptr& links,
         const system::chain::context& ctx) NOEXCEPT;
 
     /// Restore the pooled txs that passed, if the context still holds.
-    virtual void do_revalidated(const database::tx_links& links,
+    virtual void do_revalidated(const tx_links_cptr& links,
         const system::data_chunk& passed, const std::vector<size_t>& sigops,
         const system::chain::context& ctx) NOEXCEPT;
 

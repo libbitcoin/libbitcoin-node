@@ -47,6 +47,8 @@ public:
         double minimum_ping{};
         double average_ping{};
         double maximum_ping{};
+        uint32_t oldest_created{};
+        uint32_t newest_created{};
         uint64_t bytes_sent{};
         uint64_t bytes_received{};
         counters bytes_sent_by_message{};
@@ -94,8 +96,8 @@ private:
     void do_captured(const rows_ptr& rows) NOEXCEPT;
     void handle_totals_timer(const code& ec) NOEXCEPT;
     void handle_totals(const code& ec,
-        const network::net::totals& value) NOEXCEPT;
-    void do_totals(const network::net::totals& value) NOEXCEPT;
+        const network::net::totals::cptr& value) NOEXCEPT;
+    void do_totals(const network::net::totals::cptr& value) NOEXCEPT;
 
     // These are thread safe.
     const settings::metering& settings_;

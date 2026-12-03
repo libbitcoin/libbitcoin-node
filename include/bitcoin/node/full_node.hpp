@@ -97,7 +97,7 @@ public:
     /// Validate, archive and associate txs of identified compact block, in
     /// block order, txs filling terminal links.
     virtual void submit_compact(const system::chain::transactions_cptr& txs,
-        const database::tx_links& links, const database::header_link& link,
+        database::tx_links&& links, const database::header_link& link,
         submit_handler&& handler) NOEXCEPT;
 
     /// Archive and associate txs of identified block, on calling thread (true)
@@ -108,7 +108,8 @@ public:
         size_t height, bool prune, result_handler&& handler) NOEXCEPT;
 
     /// Build a template of pooled txs, parents first, and its height.
-    virtual void build_template(template_handler&& handler) NOEXCEPT;
+    virtual void build_template(bool detailed,
+        template_handler&& handler) NOEXCEPT;
 
     /// Subscribe to pool scans (notified on the transaction strand).
     virtual void subscribe_pool(pool_notifier&& handler) NOEXCEPT;
@@ -117,7 +118,8 @@ public:
     virtual uint64_t pool_generation() const NOEXCEPT;
 
     /// The template held, built first if the chain or pool has moved.
-    virtual void get_template(block_template_handler&& handler) NOEXCEPT;
+    virtual void get_template(bool detailed,
+        block_template_handler&& handler) NOEXCEPT;
 
     /// Count a demand for template replacement by interval (or uncount).
     virtual void demand_template(bool demand) NOEXCEPT;
@@ -145,7 +147,7 @@ public:
 
     /// Mark the pooled txs as held by the relay slot's peer.
     virtual void set_relayed(size_t slot,
-        const database::tx_links& links) NOEXCEPT;
+        database::tx_links&& links) NOEXCEPT;
 
     /// Relay to the slot's peer the pooled txs it lacks that clear its rate.
     virtual void relay_pool(size_t slot) NOEXCEPT;
@@ -240,7 +242,7 @@ public:
     void get_confirmable_fees(confirmable_fees_handler&& handler) NOEXCEPT;
 
     /// Totals of receipts, in conflict outcomes of least and greatest value.
-    void get_unconfirmed_totals(const database::pool_receipts& receipts,
+    void get_unconfirmed_totals(const pool_receipts_cptr& receipts,
         unconfirmed_totals_handler&& handler) NOEXCEPT;
 
     /// Handle performance, base returns false (implied terminate).

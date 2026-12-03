@@ -91,7 +91,7 @@ protected:
     virtual void set_relay_rate(uint64_t rate) NOEXCEPT;
 
     /// Mark the pooled txs as held by the channel's peer.
-    virtual void set_relayed(const database::tx_links& links) NOEXCEPT;
+    virtual void set_relayed(database::tx_links&& links) NOEXCEPT;
 
     /// Relay to the channel's peer the pooled txs it lacks at its rate.
     virtual void relay_pool() NOEXCEPT;

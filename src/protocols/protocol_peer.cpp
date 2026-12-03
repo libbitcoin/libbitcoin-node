@@ -102,9 +102,9 @@ void protocol_peer::set_relay_rate(uint64_t rate) NOEXCEPT
     session_->set_relay_rate(channel_->relay_slot(), rate);
 }
 
-void protocol_peer::set_relayed(const database::tx_links& links) NOEXCEPT
+void protocol_peer::set_relayed(database::tx_links&& links) NOEXCEPT
 {
-    session_->set_relayed(channel_->relay_slot(), links);
+    session_->set_relayed(channel_->relay_slot(), std::move(links));
 }
 
 void protocol_peer::relay_pool() NOEXCEPT

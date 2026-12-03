@@ -217,7 +217,7 @@ void chaser_metrics::handle_totals_timer(const code& ec) NOEXCEPT
 
 // private
 void chaser_metrics::handle_totals(const code& ec,
-    const net::totals& value) NOEXCEPT
+    const net::totals::cptr& value) NOEXCEPT
 {
     if (!ec)
     {
@@ -226,10 +226,10 @@ void chaser_metrics::handle_totals(const code& ec,
 }
 
 // private
-void chaser_metrics::do_totals(const net::totals& value) NOEXCEPT
+void chaser_metrics::do_totals(const net::totals::cptr& value) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    totals next{ value, address_counts() };
+    totals next{ *value, address_counts() };
     std::unique_lock lock{ mutex_ };
     totals_ = std::move(next);
 }
@@ -256,6 +256,9 @@ chaser_metrics::peers chaser_metrics::to_peers(
         out.outbound += to_int(row.group == target::outbound);
         out.manual += to_int(row.group == target::manual);
         out.encrypted += to_int(row.encrypted);
+        out.oldest_created = is_zero(out.oldest_created) ? row.created :
+            std::min(out.oldest_created, row.created);
+        out.newest_created = std::max(out.newest_created, row.created);
         out.bytes_sent += row.bytes_sent;
         out.bytes_received += row.bytes_received;
 

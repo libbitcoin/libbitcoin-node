@@ -46,7 +46,7 @@ static std::string describe_limit(const node::query& query,
     using algorithm = pool::algorithm;
     using check = database::pool_limit::check;
     database::pool_limit over{};
-    if (const auto ec = query.get_pool_limit(over, graph, given, limit,
+    if (const auto ec = query.pool.get_pool_limit(over, graph, given, limit,
         maximum_outcomes))
         return ec.message();
 
@@ -367,7 +367,7 @@ void chaser_transaction::hold(submission& set) NOEXCEPT
         if (set.slot >= relay_slots)
             continue;
 
-        const auto row = query.to_pool_row(link);
+        const auto row = query.pool.to_pool_row(link);
         if (!row.is_terminal())
             set_right_into(marks(row.value), set.slot);
     }
@@ -436,7 +436,7 @@ code chaser_transaction::extend(bool& covered, submission& set,
     auto& query = archive();
     const auto& tx = *set.txs->at(index);
     const auto ctx = database::context::from(context_.pool);
-    if (const auto ec = query.get_pool_candidate(set.graph, tx, ctx))
+    if (const auto ec = query.pool.get_pool_candidate(set.graph, tx, ctx))
         return fault(ec);
 
     if (!set.running)
@@ -455,7 +455,7 @@ code chaser_transaction::extend(bool& covered, submission& set,
 
     const auto& settings = node_settings().pool;
     const auto start = now();
-    const auto ec = query.get_pool_coverage(covered, set.graph, set.given,
+    const auto ec = query.pool.get_pool_coverage(covered, set.graph, set.given,
         settings.minimum_fee_rate_(), settings.bytes_per_sigop, limit,
         settings.maximum_outcomes);
 
@@ -492,7 +492,7 @@ code chaser_transaction::restore(submission& set, size_t index) NOEXCEPT
             continue;
 
         const auto& tx = *set.txs->at(at);
-        if (const auto ec = query.get_pool_candidate(set.graph, tx, ctx))
+        if (const auto ec = query.pool.get_pool_candidate(set.graph, tx, ctx))
             return fault(ec);
 
         count(set, at);
@@ -577,7 +577,7 @@ code chaser_transaction::admit(database::tx_link& link,
     {
         size_t repooled{};
         const auto start = now();
-        const auto admitted = query.set_pooled(repooled, link, tx,
+        const auto admitted = query.pool.set_pooled(repooled, link, tx,
             database::context::from(context_.pool), time, sigops, archived);
 
         report(pool_scan::admission, start);

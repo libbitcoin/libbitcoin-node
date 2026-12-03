@@ -126,15 +126,17 @@ uint64_t chaser_template::template_generation() const NOEXCEPT
     return generation_.load(std::memory_order_relaxed);
 }
 
-void chaser_template::get_template(block_template_handler&& handler) NOEXCEPT
+void chaser_template::get_template(bool detailed,
+    block_template_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_template, std::move(handler));
+    POST(do_get_template, detailed, std::move(handler));
 }
 
-void chaser_template::do_get_template(
+// A detailed template serves a request of either type.
+void chaser_template::do_get_template(bool detailed,
     const block_template_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -145,7 +147,14 @@ void chaser_template::do_get_template(
         return;
     }
 
-    if (held_ && (moved_ == moves_) && (built_ == pool_generation()))
+    if (detailed)
+    {
+        detailed_ = true;
+        requested_ = std::chrono::steady_clock::now();
+    }
+
+    if (held_ && (moved_ == moves_) && (built_ == pool_generation()) &&
+        (held_->detailed || !detailed))
     {
         handler(error::success, held_);
         return;
@@ -188,26 +197,30 @@ void chaser_template::build() NOEXCEPT
     if (building_)
         return;
 
+    constexpr std::chrono::seconds expiry{ template_detail_seconds };
+    const auto elapsed = std::chrono::steady_clock::now() - requested_;
+    detailed_ = detailed_ && (elapsed < expiry);
     building_ = true;
-    request_template(
-        BIND(handle_build, _1, _2, _3, _4, pool_generation(), moves_));
+    request_template(detailed_, BIND(handle_build, _1, _2, _3, _4, _5,
+        pool_generation(), moves_, detailed_));
 }
 
 // private
 void chaser_template::handle_build(const code& ec,
     const chain::context& context, const hash_digest& previous,
-    const database::tx_links& links, uint64_t generation,
-    size_t moves) NOEXCEPT
+    const pool_template_ptr& built, const template_txs_ptr& txs,
+    uint64_t generation, size_t moves, bool detailed) NOEXCEPT
 {
-    POST(do_build, ec, context, previous, links, generation, moves);
+    POST(do_build, ec, context, previous, built, txs, generation, moves,
+        detailed);
 }
 
 // private
-// A build that the chain moved under is not of its top, so is built again.
+// A build of a moved chain, or lacking requested details, is built again.
 void chaser_template::do_build(const code& ec,
     const chain::context& context, const hash_digest& previous,
-    const database::tx_links& links, uint64_t generation,
-    size_t moves) NOEXCEPT
+    const pool_template_ptr& built, const template_txs_ptr& txs,
+    uint64_t generation, size_t moves, bool detailed) NOEXCEPT
 {
     BC_ASSERT(stranded());
     building_ = false;
@@ -232,74 +245,53 @@ void chaser_template::do_build(const code& ec,
         return;
     }
 
-    if (moves != moves_)
+    if ((moves != moves_) || (detailed_ && !detailed))
     {
         build();
         return;
     }
 
     built_ = generation;
-    if (const auto failed = replace(context, previous, links))
-    {
-        complete(fault(failed));
-        return;
-    }
-
+    replace(context, previous, *built, *txs, detailed);
     moved_ = moves;
     complete(error::success);
 }
 
 // private
-// The template held is replaced when it is not of the chain top, or when the
-// fees of the build exceed its own by more than the configured increase.
-code chaser_template::replace(const chain::context& context,
-    const hash_digest& previous, const database::tx_links& links) NOEXCEPT
+// Held template is replaced if not of top, less detailed, or outbid.
+void chaser_template::replace(const chain::context& context,
+    const hash_digest& previous, database::pool_template& built,
+    database::template_txs& txs, bool detailed) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    database::template_txs txs{};
-    if (const auto ec = archive().get_template_txs(txs, links))
-        return ec;
-
-    uint64_t fees{};
-    for (const auto& tx: txs)
-        fees = ceilinged_add(fees, tx.fee);
-
     const auto increase = node_settings().pool.template_fee_increase;
     const auto current = held_ && (moved_ == moves_) &&
-        (held_->previous == previous);
+        (held_->previous == previous) && (held_->detailed || !detailed);
 
-    if (current && (floored_subtract(fees, held_->fees) <= increase))
-        return error::success;
+    if (current && (floored_subtract(built.fees, held_->fees) <= increase))
+        return;
 
     // Leaves of the coinbase are null, as it is not of the template.
-    hashes txids{ null_hash };
-    hashes wtxids{ null_hash };
-    txids.reserve(add1(txs.size()));
-    wtxids.reserve(add1(txs.size()));
-    for (const auto& tx: txs)
-    {
-        txids.push_back(tx.txid);
-        wtxids.push_back(tx.wtxid);
-    }
-
-    const auto root = merkle_root(std::move(wtxids));
+    const auto count = built.links.size();
+    auto leaves = archive().get_merkle_leaves(built.links);
+    const auto root = merkle_root(std::move(built.witness_leaves));
     const auto sequence = add1(template_generation());
     held_ = to_shared<block_template>(block_template
     {
         previous,
         context,
         sequence,
-        fees,
-        links,
+        built.fees,
+        std::move(built.links),
         sha256::double_hash(root, null_hash),
-        chain::block::merkle_branch(zero, std::move(txids)),
+        chain::block::merkle_branch(zero, std::move(leaves)),
+        detailed,
         std::move(txs)
     });
 
     generation_.store(sequence, std::memory_order_relaxed);
-    fire(events::template_issued, links.size());
+    fire(events::template_issued, count);
     notify(error::success, chases::template_{ context.height });
-    return error::success;
 }
 
 // private

@@ -473,7 +473,7 @@ void protocol_header_in_70014::identify(const gate_t::ptr& gate) NOEXCEPT
         unpooled->push_back(block.txs.at(position));
 
     const auto count = block.txs.size();
-    submit_compact(unpooled, block.links, block.link,
+    submit_compact(unpooled, std::move(block.links), block.link,
         BIND(handle_submit_compact, _1, _2, block.hash, block.height,
             count - block.unpooled.size(), count, gate));
     fill_.reset();

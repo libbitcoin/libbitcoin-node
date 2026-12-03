@@ -70,9 +70,10 @@ void chaser::resume() NOEXCEPT
     node_.resume();
 }
 
-void chaser::request_template(template_handler&& handler) NOEXCEPT
+void chaser::request_template(bool detailed,
+    template_handler&& handler) NOEXCEPT
 {
-    node_.build_template(std::move(handler));
+    node_.build_template(detailed, std::move(handler));
 }
 
 uint64_t chaser::pool_generation() const NOEXCEPT
@@ -133,7 +134,7 @@ void chaser::broadcast(
     node_.broadcast<network::diagnostics>(message, {});
 }
 
-void chaser::fetch_totals(network::net::totals_handler&& handler) NOEXCEPT
+void chaser::fetch_totals(network::net::totals::handler&& handler) NOEXCEPT
 {
     node_.fetch_totals(std::move(handler));
 }

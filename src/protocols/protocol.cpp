@@ -95,9 +95,10 @@ size_t protocol::inbound_channel_count() const NOEXCEPT
 // Methods.
 // ----------------------------------------------------------------------------
 
-void protocol::get_template(block_template_handler&& handler) NOEXCEPT
+void protocol::get_template(bool detailed,
+    block_template_handler&& handler) NOEXCEPT
 {
-    session_->get_template(std::move(handler));
+    session_->get_template(detailed, std::move(handler));
 }
 
 void protocol::demand_template(bool demand) NOEXCEPT
@@ -126,7 +127,7 @@ void protocol::get_confirmable_fees(confirmable_fees_handler&& handler) NOEXCEPT
     session_->get_confirmable_fees(std::move(handler));
 }
 
-void protocol::get_unconfirmed_totals(const database::pool_receipts& receipts,
+void protocol::get_unconfirmed_totals(const pool_receipts_cptr& receipts,
     unconfirmed_totals_handler&& handler) NOEXCEPT
 {
     session_->get_unconfirmed_totals(receipts, std::move(handler));
@@ -217,10 +218,10 @@ void protocol::submit_announced(const system::chain::transactions_cptr& txs,
 }
 
 void protocol::submit_compact(const system::chain::transactions_cptr& txs,
-    const database::tx_links& links, const database::header_link& link,
+    database::tx_links&& links, const database::header_link& link,
     submit_handler&& handler) NOEXCEPT
 {
-    session_->submit_compact(txs, links, link, std::move(handler));
+    session_->submit_compact(txs, std::move(links), link, std::move(handler));
 }
 
 bool protocol::archive_block(code& ec,

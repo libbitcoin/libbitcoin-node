@@ -237,10 +237,11 @@ void full_node::submit_announced(
 }
 
 void full_node::submit_compact(const system::chain::transactions_cptr& txs,
-    const database::tx_links& links, const database::header_link& link,
+    database::tx_links&& links, const database::header_link& link,
     submit_handler&& handler) NOEXCEPT
 {
-    chaser_transaction_.submit_compact(txs, links, link, std::move(handler));
+    chaser_transaction_.submit_compact(txs, std::move(links), link,
+        std::move(handler));
 }
 
 bool full_node::archive_block(code& ec,
@@ -252,9 +253,10 @@ bool full_node::archive_block(code& ec,
         height, prune, std::move(handler));
 }
 
-void full_node::build_template(template_handler&& handler) NOEXCEPT
+void full_node::build_template(bool detailed,
+    template_handler&& handler) NOEXCEPT
 {
-    chaser_transaction_.build_template(std::move(handler));
+    chaser_transaction_.build_template(detailed, std::move(handler));
 }
 
 void full_node::subscribe_pool(pool_notifier&& handler) NOEXCEPT
@@ -267,9 +269,10 @@ uint64_t full_node::pool_generation() const NOEXCEPT
     return chaser_transaction_.pool_generation();
 }
 
-void full_node::get_template(block_template_handler&& handler) NOEXCEPT
+void full_node::get_template(bool detailed,
+    block_template_handler&& handler) NOEXCEPT
 {
-    chaser_template_.get_template(std::move(handler));
+    chaser_template_.get_template(detailed, std::move(handler));
 }
 
 void full_node::demand_template(bool demand) NOEXCEPT
@@ -334,9 +337,9 @@ void full_node::set_relay_rate(size_t slot, uint64_t rate) NOEXCEPT
 }
 
 void full_node::set_relayed(size_t slot,
-    const database::tx_links& links) NOEXCEPT
+    database::tx_links&& links) NOEXCEPT
 {
-    chaser_transaction_.set_relayed(slot, links);
+    chaser_transaction_.set_relayed(slot, std::move(links));
 }
 
 void full_node::relay_pool(size_t slot) NOEXCEPT
@@ -639,7 +642,7 @@ void full_node::get_confirmable_fees(
     chaser_transaction_.get_confirmable_fees(std::move(handler));
 }
 
-void full_node::get_unconfirmed_totals(const database::pool_receipts& receipts,
+void full_node::get_unconfirmed_totals(const pool_receipts_cptr& receipts,
     unconfirmed_totals_handler&& handler) NOEXCEPT
 {
     chaser_transaction_.get_unconfirmed_totals(receipts, std::move(handler));

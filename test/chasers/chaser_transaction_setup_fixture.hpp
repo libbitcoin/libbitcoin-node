@@ -180,7 +180,7 @@ inline bool pooled_spend(node::query& query) NOEXCEPT
     const auto tx = spend(parent_value - 1'000);
     query.set_pooling();
     return query.set(parent()) && !query.set_code(link, *tx) &&
-        query.set_pooled(link, *tx, database::context{ 0, 1, 0 }, 0);
+        query.pool.set_pooled(link, *tx, database::context{ 0, 1, 0 }, 0);
 }
 
 // Mainnet block 1 archived as a header without txs.
@@ -288,7 +288,7 @@ inline bool stored_unapplied_relative(node::query& query) NOEXCEPT
     query.set_pooling();
     const auto top = query.to_header(block.hash());
     return query.push_confirmed(top, true) &&
-        query.set_pooled(link, *unapplied_spender(), context, 0) &&
+        query.pool.set_pooled(link, *unapplied_spender(), context, 0) &&
         query.set_pool_top(top) && query.pop_confirmed();
 }
 
@@ -450,7 +450,8 @@ struct chaser_transaction_setup_fixture
             promise.set_value({ ec, index });
         };
 
-        node_.submit_compact(txs, links, link, handler);
+        node_.submit_compact(txs, database::tx_links{ links }, link,
+            handler);
 
         return promise.get_future().get();
     }
@@ -477,11 +478,29 @@ struct chaser_transaction_setup_fixture
     built build_template()
     {
         std::promise<built> promise{};
-        node_.build_template([&](const code& ec,
+        node_.build_template(false, [&](const code& ec,
             const system::chain::context& context, const system::hash_digest&,
-            const database::tx_links& links) NOEXCEPT
+            const node::pool_template_ptr& out,
+            const node::template_txs_ptr&) NOEXCEPT
         {
-            promise.set_value({ ec, context.height, links });
+            promise.set_value({ ec, context.height,
+                out ? out->links : database::tx_links{} });
+        });
+
+        return promise.get_future().get();
+    }
+
+    using detailed = std::tuple<code, database::pool_template,
+        database::template_txs>;
+    detailed build_template(bool details)
+    {
+        std::promise<detailed> promise{};
+        node_.build_template(details, [&](const code& ec,
+            const system::chain::context&, const system::hash_digest&,
+            const node::pool_template_ptr& out,
+            const node::template_txs_ptr& txs) NOEXCEPT
+        {
+            promise.set_value({ ec, *out, *txs });
         });
 
         return promise.get_future().get();
@@ -505,9 +524,9 @@ struct chaser_transaction_setup_fixture
     {
         std::promise<listed> promise{};
         node_.get_confirmable_txs([&](const code& ec,
-            const database::tx_links& links) NOEXCEPT
+            const node::tx_links_cptr& links) NOEXCEPT
         {
-            promise.set_value({ ec, links });
+            promise.set_value({ ec, links ? *links : database::tx_links{} });
         });
 
         return promise.get_future().get();
@@ -518,9 +537,9 @@ struct chaser_transaction_setup_fixture
     {
         std::promise<rated> promise{};
         node_.get_confirmable_fees([&](const code& ec,
-            const database::fee_rates& rates) NOEXCEPT
+            const node::fee_rates_cptr& rates) NOEXCEPT
         {
-            promise.set_value({ ec, rates });
+            promise.set_value({ ec, rates ? *rates : database::fee_rates{} });
         });
 
         return promise.get_future().get();
@@ -531,8 +550,9 @@ struct chaser_transaction_setup_fixture
     totaled get_unconfirmed_totals(const database::pool_receipts& receipts)
     {
         std::promise<totaled> promise{};
-        node_.get_unconfirmed_totals(receipts, [&](const code& ec,
-            const totals& worst, const totals& best) NOEXCEPT
+        node_.get_unconfirmed_totals(system::to_shared(receipts),
+            [&](const code& ec, const totals& worst,
+                const totals& best) NOEXCEPT
         {
             promise.set_value({ ec, worst, best });
         });
