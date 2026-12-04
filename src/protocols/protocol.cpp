@@ -151,16 +151,16 @@ void protocol::get_confirmable_entries(
     session_->get_confirmable_entries(std::move(handler));
 }
 
-void protocol::get_confirmable_relatives(const database::tx_link& link,
+void protocol::get_confirmable_relatives(const tx_links_cptr& links,
     bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT
 {
-    session_->get_confirmable_relatives(link, ancestors, std::move(handler));
+    session_->get_confirmable_relatives(links, ancestors, std::move(handler));
 }
 
-void protocol::get_relative_entries(const database::tx_link& link,
+void protocol::get_relative_entries(const tx_links_cptr& links,
     bool ancestors, pool_entries_handler&& handler) NOEXCEPT
 {
-    session_->get_relative_entries(link, ancestors, std::move(handler));
+    session_->get_relative_entries(links, ancestors, std::move(handler));
 }
 
 // Events subscription.

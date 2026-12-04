@@ -605,7 +605,8 @@ struct chaser_transaction_setup_fixture
         bool ancestors)
     {
         std::promise<listed> promise{};
-        node_.get_confirmable_relatives(link, ancestors, [&](const code& ec,
+        const auto txs = system::to_shared(database::tx_links{ link.value });
+        node_.get_confirmable_relatives(txs, ancestors, [&](const code& ec,
             const node::tx_links_cptr& links) NOEXCEPT
         {
             promise.set_value({ ec, links ? *links : database::tx_links{} });
@@ -617,7 +618,8 @@ struct chaser_transaction_setup_fixture
     entered get_relative_entries(const database::tx_link& link, bool ancestors)
     {
         std::promise<entered> promise{};
-        node_.get_relative_entries(link, ancestors, [&](const code& ec,
+        const auto txs = system::to_shared(database::tx_links{ link.value });
+        node_.get_relative_entries(txs, ancestors, [&](const code& ec,
             const node::pool_entries_cptr& entries) NOEXCEPT
         {
             promise.set_value({ ec, entries ? *entries :

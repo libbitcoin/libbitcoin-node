@@ -258,16 +258,16 @@ void session::get_confirmable_entries(
     node_.get_confirmable_entries(std::move(handler));
 }
 
-void session::get_confirmable_relatives(const database::tx_link& link,
+void session::get_confirmable_relatives(const tx_links_cptr& links,
     bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT
 {
-    node_.get_confirmable_relatives(link, ancestors, std::move(handler));
+    node_.get_confirmable_relatives(links, ancestors, std::move(handler));
 }
 
-void session::get_relative_entries(const database::tx_link& link,
+void session::get_relative_entries(const tx_links_cptr& links,
     bool ancestors, pool_entries_handler&& handler) NOEXCEPT
 {
-    node_.get_relative_entries(link, ancestors, std::move(handler));
+    node_.get_relative_entries(links, ancestors, std::move(handler));
 }
 
 void session::performance(object_key key, uint64_t speed,

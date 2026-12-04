@@ -666,17 +666,17 @@ void full_node::get_confirmable_entries(
     chaser_transaction_.get_confirmable_entries(std::move(handler));
 }
 
-void full_node::get_confirmable_relatives(const database::tx_link& link,
+void full_node::get_confirmable_relatives(const tx_links_cptr& links,
     bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT
 {
-    chaser_transaction_.get_confirmable_relatives(link, ancestors,
+    chaser_transaction_.get_confirmable_relatives(links, ancestors,
         std::move(handler));
 }
 
-void full_node::get_relative_entries(const database::tx_link& link,
+void full_node::get_relative_entries(const tx_links_cptr& links,
     bool ancestors, pool_entries_handler&& handler) NOEXCEPT
 {
-    chaser_transaction_.get_relative_entries(link, ancestors,
+    chaser_transaction_.get_relative_entries(links, ancestors,
         std::move(handler));
 }
 

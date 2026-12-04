@@ -326,6 +326,13 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_relatives__parent_and_c
     BC_REQUIRE_EQUAL(descendants.second, database::tx_links{ child.value });
 }
 
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_relatives__not_pooled__not_found, chaser_transaction_pooling_setup_fixture)
+{
+    const auto [ec, links] = get_confirmable_relatives(0, true);
+    BC_REQUIRE_EQUAL(ec, database::error::not_found);
+    BC_REQUIRE(links.empty());
+}
+
 // get_relative_entries
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_relative_entries__relay_disabled__pooling_disabled, chaser_transaction_setup_fixture)
@@ -348,6 +355,13 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_relative_entries__child_ancestors__
     BC_REQUIRE_EQUAL(entries.size(), 1u);
     BC_REQUIRE_EQUAL(entries.front().tx, parent.value);
     BC_REQUIRE_EQUAL(entries.front().children, database::tx_links{ child.value });
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_relative_entries__not_pooled__not_found, chaser_transaction_pooling_setup_fixture)
+{
+    const auto [ec, entries] = get_relative_entries(0, true);
+    BC_REQUIRE_EQUAL(ec, database::error::not_found);
+    BC_REQUIRE(entries.empty());
 }
 
 // estimate

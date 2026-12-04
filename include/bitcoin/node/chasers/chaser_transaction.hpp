@@ -101,12 +101,12 @@ public:
     virtual void get_confirmable_entries(
         pool_entries_handler&& handler) NOEXCEPT;
 
-    /// Tx links of the confirmable ancestors or descendants of tx.
-    virtual void get_confirmable_relatives(const database::tx_link& link,
+    /// Tx links of the confirmable relatives of the confirmable tx of links.
+    virtual void get_confirmable_relatives(const tx_links_cptr& links,
         bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT;
 
-    /// Entries of the confirmable ancestors or descendants of tx.
-    virtual void get_relative_entries(const database::tx_link& link,
+    /// Entries of the confirmable relatives of the confirmable tx of links.
+    virtual void get_relative_entries(const tx_links_cptr& links,
         bool ancestors, pool_entries_handler&& handler) NOEXCEPT;
 
     /// Count of changes to the pool (thread safe).
@@ -175,10 +175,14 @@ protected:
         const pool_entries_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_entries(
         const pool_entries_handler& handler) NOEXCEPT;
-    virtual void do_get_confirmable_relatives(const database::tx_link& link,
+    virtual void do_get_confirmable_relatives(const tx_links_cptr& links,
         bool ancestors, const confirmable_txs_handler& handler) NOEXCEPT;
-    virtual void do_get_relative_entries(const database::tx_link& link,
+    virtual void do_get_relative_entries(const tx_links_cptr& links,
         bool ancestors, const pool_entries_handler& handler) NOEXCEPT;
+
+    /// Confirmable tx of links, not_found if none.
+    virtual code get_confirmable(database::tx_link& out,
+        const database::tx_links& links) const NOEXCEPT;
 
     /// Recompute pool context and sweep index by it if due, closing pool if not
     /// current or context not reusable, and map scan starts: built once

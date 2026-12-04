@@ -160,23 +160,22 @@ void chaser_transaction::get_confirmable_entries(
     POST(do_get_confirmable_entries, std::move(handler));
 }
 
-void chaser_transaction::get_confirmable_relatives(
-    const database::tx_link& link, bool ancestors,
-    confirmable_txs_handler&& handler) NOEXCEPT
+void chaser_transaction::get_confirmable_relatives(const tx_links_cptr& links,
+    bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_confirmable_relatives, link, ancestors, std::move(handler));
+    POST(do_get_confirmable_relatives, links, ancestors, std::move(handler));
 }
 
-void chaser_transaction::get_relative_entries(const database::tx_link& link,
+void chaser_transaction::get_relative_entries(const tx_links_cptr& links,
     bool ancestors, pool_entries_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_relative_entries, link, ancestors, std::move(handler));
+    POST(do_get_relative_entries, links, ancestors, std::move(handler));
 }
 
 // private
@@ -458,7 +457,7 @@ void chaser_transaction::do_get_confirmable_entries(
 
 // private
 void chaser_transaction::do_get_confirmable_relatives(
-    const database::tx_link& link, bool ancestors,
+    const tx_links_cptr& links, bool ancestors,
     const confirmable_txs_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -475,6 +474,13 @@ void chaser_transaction::do_get_confirmable_relatives(
         return;
     }
 
+    database::tx_link link{};
+    if (const auto ec = get_confirmable(link, *links))
+    {
+        handler(ec, {});
+        return;
+    }
+
     const auto& pool = archive().pool;
     handler(error::success, to_shared<database::tx_links>(ancestors ?
         pool.to_confirmable_ancestors(link) :
@@ -482,7 +488,7 @@ void chaser_transaction::do_get_confirmable_relatives(
 }
 
 // private
-void chaser_transaction::do_get_relative_entries(const database::tx_link& link,
+void chaser_transaction::do_get_relative_entries(const tx_links_cptr& links,
     bool ancestors, const pool_entries_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -499,6 +505,13 @@ void chaser_transaction::do_get_relative_entries(const database::tx_link& link,
         return;
     }
 
+    database::tx_link link{};
+    if (const auto ec = get_confirmable(link, *links))
+    {
+        handler(ec, {});
+        return;
+    }
+
     const auto& pool = archive().pool;
     const auto entries = to_shared<database::pool_entries>();
     const auto ec = pool.get_pool_entries(*entries, ancestors ?
@@ -506,6 +519,31 @@ void chaser_transaction::do_get_relative_entries(const database::tx_link& link,
         pool.to_confirmable_descendants(link));
 
     handler(ec, entries);
+}
+
+// protected
+code chaser_transaction::get_confirmable(database::tx_link& out,
+    const database::tx_links& links) const NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    database::pool_states states{};
+    if (const auto ec = archive().pool.get_pool_states(states, links))
+        return ec;
+
+    const auto confirmable = [&states](const auto& link) NOEXCEPT
+    {
+        const auto state = states.find(link);
+        return state != states.cend() &&
+            state->second.state == database::tx_state::confirmable;
+    };
+
+    const auto link = std::find_if(links.cbegin(), links.cend(), confirmable);
+    if (link == links.cend())
+        return database::error::not_found;
+
+    out = *link;
+    return error::success;
 }
 
 BC_POP_WARNING()

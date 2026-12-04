@@ -625,7 +625,7 @@ BC_AUTO_TEST_CASE(protocol__get_confirmable_relatives__not_pooling__pooling_disa
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_confirmable_relatives(0, true, [&](const code& ec, const node::tx_links_cptr&) NOEXCEPT
+    protocol.get_confirmable_relatives(system::to_shared<database::tx_links>(), true, [&](const code& ec, const node::tx_links_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });
@@ -637,7 +637,7 @@ BC_AUTO_TEST_CASE(protocol__get_relative_entries__not_pooling__pooling_disabled)
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_relative_entries(0, true, [&](const code& ec, const node::pool_entries_cptr&) NOEXCEPT
+    protocol.get_relative_entries(system::to_shared<database::tx_links>(), true, [&](const code& ec, const node::pool_entries_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });
