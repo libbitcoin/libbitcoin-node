@@ -113,6 +113,8 @@ struct chaser_template_setup_fixture
     using built = std::tuple<code, size_t, database::tx_links>;
     using registered = std::tuple<code, database::rig_link, data_chunk>;
     using authorized = std::pair<code, database::worker_link>;
+    using pool_event = std::pair<uint8_t, uint64_t>;
+    using pool_events = std::vector<pool_event>;
 
     inline chaser_template_setup_fixture(uint64_t increase=zero)
       : p2p_setup_fixture(stored_parent, [=](configuration& config)
@@ -252,6 +254,45 @@ struct chaser_template_setup_fixture
         held();
     }
 
+    // Record the pool events fired until heard.
+    void listen()
+    {
+        constexpr auto mask =
+            bit_right<uint64_t>(events::rig_registered) |
+            bit_right<uint64_t>(events::rig_deregistered) |
+            bit_right<uint64_t>(events::share_accepted) |
+            bit_right<uint64_t>(events::share_rejected) |
+            bit_right<uint64_t>(events::block_found) |
+            bit_right<uint64_t>(events::unknown);
+
+        const auto interest = emplace_shared<network::logger::interest>(
+            log_, mask, network::logger::topic::events);
+
+        // The handler holds the interest, released with the subscription.
+        log_.subscribe_events(interest, [keep = interest, state = heard_](
+            const code& ec, uint8_t event_, uint64_t value,
+            const auto&) NOEXCEPT
+        {
+            if (ec || event_ == events::unknown)
+            {
+                state->done.set_value(!ec);
+                return false;
+            }
+
+            state->events.emplace_back(event_, value);
+            return true;
+        });
+    }
+
+    // The pool events fired since listening, once the pool has settled.
+    pool_events heard()
+    {
+        held();
+        log_.fire(events::unknown);
+        return heard_->done.get_future().get() ? heard_->events :
+            pool_events{};
+    }
+
     database::table::share::record share(const database::share_link& link)
     {
         database::table::share::record out{};
@@ -272,6 +313,15 @@ struct chaser_template_setup_fixture
         query_.rig.get_worker(out, link);
         return out;
     }
+
+private:
+    struct recorder
+    {
+        std::promise<bool> done{};
+        pool_events events{};
+    };
+
+    std::shared_ptr<recorder> heard_{ std::make_shared<recorder>() };
 };
 
 // A template is replaced only by fees of more than a thousand over its own.
@@ -714,6 +764,86 @@ BC_AUTO_TEST_CASE(chaser_template__rig_frontier__lower_link_reused__moves_down)
     BC_REQUIRE_EQUAL(above, second.value);
     BC_REQUIRE_EQUAL(again.value, first.value);
     BC_REQUIRE_EQUAL(node_.rig_frontier().value, first.value);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__register_rig__listening__rig_registered)
+{
+    listen();
+    const auto link = std::get<1>(enroll());
+    const auto fired = heard();
+    BC_REQUIRE((fired == pool_events{ { events::rig_registered, link.value } }));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__register_rig__oversubscribed__no_event)
+{
+    enroll_all(1);
+    listen();
+    const auto ec = std::get<0>(enroll(1));
+    const auto fired = heard();
+    BC_REQUIRE_EQUAL(ec, network::error::oversubscribed);
+    BC_REQUIRE(fired.empty());
+}
+
+BC_AUTO_TEST_CASE(chaser_template__credit_share__first_accepted__share_accepted_only)
+{
+    const auto first = authorize(std::get<1>(enroll())).second;
+    listen();
+    credit(first, true);
+    const auto fired = heard();
+    const auto head = query_.rig.to_share(first);
+    BC_REQUIRE((fired == pool_events{ { events::share_accepted, head.value } }));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__credit_share__second_accepted__share_accepted_only)
+{
+    const auto first = authorize(std::get<1>(enroll())).second;
+    credit(first, true);
+    listen();
+    credit(first, true);
+    const auto fired = heard();
+    const auto head = query_.rig.to_share(first);
+    BC_REQUIRE((fired == pool_events{ { events::share_accepted, head.value } }));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__credit_share__rejected__share_rejected_of_rig)
+{
+    const auto link = std::get<1>(enroll());
+    const auto first = authorize(link).second;
+    listen();
+    credit(first, false);
+    const auto fired = heard();
+    BC_REQUIRE((fired == pool_events{ { events::share_rejected, link.value } }));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__found_block__after_share__block_found_of_block_row)
+{
+    const auto first = authorize(std::get<1>(enroll())).second;
+    credit(first, true);
+    listen();
+    found(first);
+    const auto fired = heard();
+    const auto head = query_.rig.to_share(first);
+    BC_REQUIRE((fired == pool_events{ { events::block_found, head.value } }));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__two__rig_deregistered_each)
+{
+    const auto first = std::get<1>(enroll());
+    const auto second = std::get<1>(enroll());
+    listen();
+    drop({ first.value, second.value });
+    const auto fired = heard();
+    BC_REQUIRE((fired == pool_events{ { events::rig_deregistered, first.value }, { events::rig_deregistered, second.value } }));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__twice__rig_deregistered_once)
+{
+    const auto link = std::get<1>(enroll());
+    listen();
+    drop({ link.value });
+    drop({ link.value });
+    const auto fired = heard();
+    BC_REQUIRE((fired == pool_events{ { events::rig_deregistered, link.value } }));
 }
 
 BC_AUTO_TEST_SUITE_END()

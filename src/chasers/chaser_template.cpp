@@ -264,6 +264,7 @@ void chaser_template::do_register_rig(const mining_pool::identity& rig,
 
     rigs_.insert(link.value);
     set_frontier();
+    fire(events::rig_registered, link.value);
     handler(error::success, link, bytes);
 }
 
@@ -351,7 +352,12 @@ void chaser_template::do_credit_share(const database::worker_link& worker,
     auto& query = archive();
     if (!query.rig.get_worker(row, worker) ||
         !query.rig.set_rejected(row.rig_fk))
+    {
         fault(database::error::integrity);
+        return;
+    }
+
+    fire(events::share_rejected, row.rig_fk);
 }
 
 void chaser_template::found_block(const database::worker_link& worker,
@@ -394,8 +400,16 @@ void chaser_template::set_share(const database::worker_link& worker,
     if (work.pool_paid)
         row.outcome_ = bit_or<uint8_t>(row.outcome_, share::pool_paid);
 
-    if (archive().rig.set_share(worker, row).is_terminal())
+    auto& query = archive();
+    database::table::worker::record owner{};
+    const auto link = query.rig.set_share(worker, row);
+    if (link.is_terminal() || !query.rig.get_worker(owner, worker))
+    {
         fault(database::error::integrity);
+        return;
+    }
+
+    fire(block ? events::block_found : events::share_accepted, link.value);
 }
 
 void chaser_template::deregister_rigs(
@@ -435,6 +449,7 @@ void chaser_template::deregister_rig(const database::rig_link& link) NOEXCEPT
 
     const auto end = std::next(row.extranonce.begin(), row.extranonce_size);
     extranonces_.release(data_chunk(row.extranonce.begin(), end));
+    fire(events::rig_deregistered, link.value);
 
     const auto workers = query.rig.to_workers(link);
     for (const auto worker: workers)

@@ -78,6 +78,12 @@ constexpr std::array<std::string_view, add1(events::unknown)> names
     "pool_compaction_usecs",
     "pool_arrivals_usecs",
 
+    "rig_registered",
+    "rig_deregistered",
+    "share_accepted",
+    "share_rejected",
+    "block_found",
+
     "unknown"
 };
 
