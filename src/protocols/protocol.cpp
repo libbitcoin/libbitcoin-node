@@ -133,6 +133,36 @@ void protocol::get_unconfirmed_totals(const pool_receipts_cptr& receipts,
     session_->get_unconfirmed_totals(receipts, std::move(handler));
 }
 
+void protocol::get_pool_states(const tx_links_cptr& links,
+    pool_states_handler&& handler) NOEXCEPT
+{
+    session_->get_pool_states(links, std::move(handler));
+}
+
+void protocol::get_pool_entries(const tx_links_cptr& links,
+    pool_entries_handler&& handler) NOEXCEPT
+{
+    session_->get_pool_entries(links, std::move(handler));
+}
+
+void protocol::get_confirmable_entries(
+    pool_entries_handler&& handler) NOEXCEPT
+{
+    session_->get_confirmable_entries(std::move(handler));
+}
+
+void protocol::get_confirmable_relatives(const database::tx_link& link,
+    bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT
+{
+    session_->get_confirmable_relatives(link, ancestors, std::move(handler));
+}
+
+void protocol::get_relative_entries(const database::tx_link& link,
+    bool ancestors, pool_entries_handler&& handler) NOEXCEPT
+{
+    session_->get_relative_entries(link, ancestors, std::move(handler));
+}
+
 // Events subscription.
 // ----------------------------------------------------------------------------
 

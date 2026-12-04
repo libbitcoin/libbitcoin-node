@@ -133,6 +133,52 @@ void chaser_transaction::get_unconfirmed_totals(
     POST(do_get_unconfirmed_totals, receipts, std::move(handler));
 }
 
+void chaser_transaction::get_pool_states(const tx_links_cptr& links,
+    pool_states_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_pool_states, links, std::move(handler));
+}
+
+void chaser_transaction::get_pool_entries(const tx_links_cptr& links,
+    pool_entries_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_pool_entries, links, std::move(handler));
+}
+
+void chaser_transaction::get_confirmable_entries(
+    pool_entries_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_confirmable_entries, std::move(handler));
+}
+
+void chaser_transaction::get_confirmable_relatives(
+    const database::tx_link& link, bool ancestors,
+    confirmable_txs_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_confirmable_relatives, link, ancestors, std::move(handler));
+}
+
+void chaser_transaction::get_relative_entries(const database::tx_link& link,
+    bool ancestors, pool_entries_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_relative_entries, link, ancestors, std::move(handler));
+}
+
 // private
 void chaser_transaction::do_build_template(bool detailed,
     const template_handler& handler) NOEXCEPT
@@ -337,6 +383,129 @@ void chaser_transaction::do_get_unconfirmed_totals(
     const auto ec = archive().pool.get_unconfirmed_totals(worst, best,
         *receipts, settings.maximum_outcomes);
     handler(ec, worst, best);
+}
+
+// private
+void chaser_transaction::do_get_pool_states(const tx_links_cptr& links,
+    const pool_states_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    const auto states = to_shared<database::pool_states>();
+    const auto ec = archive().pool.get_pool_states(*states, *links);
+    handler(ec, states);
+}
+
+// private
+void chaser_transaction::do_get_pool_entries(const tx_links_cptr& links,
+    const pool_entries_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (!pooling_)
+    {
+        handler(error::pooling_disabled, {});
+        return;
+    }
+
+    const auto entries = to_shared<database::pool_entries>();
+    const auto ec = archive().pool.get_pool_entries(*entries, *links);
+    handler(ec, entries);
+}
+
+// private
+void chaser_transaction::do_get_confirmable_entries(
+    const pool_entries_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (!pooling_)
+    {
+        handler(error::pooling_disabled, {});
+        return;
+    }
+
+    database::tx_links links{};
+    const auto& pool = archive().pool;
+    if (const auto ec = pool.get_confirmable_txs(links))
+    {
+        handler(ec, {});
+        return;
+    }
+
+    const auto entries = to_shared<database::pool_entries>();
+    const auto ec = pool.get_pool_entries(*entries, links);
+    handler(ec, entries);
+}
+
+// private
+void chaser_transaction::do_get_confirmable_relatives(
+    const database::tx_link& link, bool ancestors,
+    const confirmable_txs_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (!pooling_)
+    {
+        handler(error::pooling_disabled, {});
+        return;
+    }
+
+    const auto& pool = archive().pool;
+    handler(error::success, to_shared<database::tx_links>(ancestors ?
+        pool.to_confirmable_ancestors(link) :
+        pool.to_confirmable_descendants(link)));
+}
+
+// private
+void chaser_transaction::do_get_relative_entries(const database::tx_link& link,
+    bool ancestors, const pool_entries_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (!pooling_)
+    {
+        handler(error::pooling_disabled, {});
+        return;
+    }
+
+    const auto& pool = archive().pool;
+    const auto entries = to_shared<database::pool_entries>();
+    const auto ec = pool.get_pool_entries(*entries, ancestors ?
+        pool.to_confirmable_ancestors(link) :
+        pool.to_confirmable_descendants(link));
+
+    handler(ec, entries);
 }
 
 BC_POP_WARNING()

@@ -89,6 +89,26 @@ public:
     virtual void get_unconfirmed_totals(const pool_receipts_cptr& receipts,
         unconfirmed_totals_handler&& handler) NOEXCEPT;
 
+    /// State and fee of each pooled tx of links, by link.
+    virtual void get_pool_states(const tx_links_cptr& links,
+        pool_states_handler&& handler) NOEXCEPT;
+
+    /// Entry of each confirmable tx of links, in order.
+    virtual void get_pool_entries(const tx_links_cptr& links,
+        pool_entries_handler&& handler) NOEXCEPT;
+
+    /// Entries of the confirmable txs, in pool order.
+    virtual void get_confirmable_entries(
+        pool_entries_handler&& handler) NOEXCEPT;
+
+    /// Tx links of the confirmable ancestors or descendants of tx.
+    virtual void get_confirmable_relatives(const database::tx_link& link,
+        bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT;
+
+    /// Entries of the confirmable ancestors or descendants of tx.
+    virtual void get_relative_entries(const database::tx_link& link,
+        bool ancestors, pool_entries_handler&& handler) NOEXCEPT;
+
     /// Count of changes to the pool (thread safe).
     uint64_t pool_generation() const NOEXCEPT override;
 
@@ -149,6 +169,16 @@ protected:
         const confirmable_fees_handler& handler) NOEXCEPT;
     virtual void do_get_unconfirmed_totals(const pool_receipts_cptr& receipts,
         const unconfirmed_totals_handler& handler) NOEXCEPT;
+    virtual void do_get_pool_states(const tx_links_cptr& links,
+        const pool_states_handler& handler) NOEXCEPT;
+    virtual void do_get_pool_entries(const tx_links_cptr& links,
+        const pool_entries_handler& handler) NOEXCEPT;
+    virtual void do_get_confirmable_entries(
+        const pool_entries_handler& handler) NOEXCEPT;
+    virtual void do_get_confirmable_relatives(const database::tx_link& link,
+        bool ancestors, const confirmable_txs_handler& handler) NOEXCEPT;
+    virtual void do_get_relative_entries(const database::tx_link& link,
+        bool ancestors, const pool_entries_handler& handler) NOEXCEPT;
 
     /// Recompute pool context and sweep index by it if due, closing pool if not
     /// current or context not reusable, and map scan starts: built once

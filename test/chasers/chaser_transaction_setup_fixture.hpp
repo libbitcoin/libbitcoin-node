@@ -560,6 +560,73 @@ struct chaser_transaction_setup_fixture
         return promise.get_future().get();
     }
 
+    using stated = std::pair<code, database::pool_states>;
+    stated get_pool_states(const database::tx_links& links)
+    {
+        std::promise<stated> promise{};
+        node_.get_pool_states(system::to_shared(links), [&](const code& ec,
+            const node::pool_states_cptr& states) NOEXCEPT
+        {
+            promise.set_value({ ec, states ? *states :
+                database::pool_states{} });
+        });
+
+        return promise.get_future().get();
+    }
+
+    using entered = std::pair<code, database::pool_entries>;
+    entered get_pool_entries(const database::tx_links& links)
+    {
+        std::promise<entered> promise{};
+        node_.get_pool_entries(system::to_shared(links), [&](const code& ec,
+            const node::pool_entries_cptr& entries) NOEXCEPT
+        {
+            promise.set_value({ ec, entries ? *entries :
+                database::pool_entries{} });
+        });
+
+        return promise.get_future().get();
+    }
+
+    entered get_confirmable_entries()
+    {
+        std::promise<entered> promise{};
+        node_.get_confirmable_entries([&](const code& ec,
+            const node::pool_entries_cptr& entries) NOEXCEPT
+        {
+            promise.set_value({ ec, entries ? *entries :
+                database::pool_entries{} });
+        });
+
+        return promise.get_future().get();
+    }
+
+    listed get_confirmable_relatives(const database::tx_link& link,
+        bool ancestors)
+    {
+        std::promise<listed> promise{};
+        node_.get_confirmable_relatives(link, ancestors, [&](const code& ec,
+            const node::tx_links_cptr& links) NOEXCEPT
+        {
+            promise.set_value({ ec, links ? *links : database::tx_links{} });
+        });
+
+        return promise.get_future().get();
+    }
+
+    entered get_relative_entries(const database::tx_link& link, bool ancestors)
+    {
+        std::promise<entered> promise{};
+        node_.get_relative_entries(link, ancestors, [&](const code& ec,
+            const node::pool_entries_cptr& entries) NOEXCEPT
+        {
+            promise.set_value({ ec, entries ? *entries :
+                database::pool_entries{} });
+        });
+
+        return promise.get_future().get();
+    }
+
     // Confirm a block of a coinbase, and the tx if any, and notify of it.
     database::header_link confirm(const chain::transaction::cptr& tx={})
     {
