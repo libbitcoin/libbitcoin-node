@@ -256,6 +256,7 @@ private:
         const system::chain::transaction& tx) const NOEXCEPT;
     bool spends_held(const system::chain::transaction& tx) const NOEXCEPT;
     bool is_held(const system::chain::input& in) const NOEXCEPT;
+    bool is_held(const database::tx_link& link) const NOEXCEPT;
     void pass_over(submission& set, size_t index, const code& ec) NOEXCEPT;
     void count(submission& set, size_t index) const NOEXCEPT;
     code extend(bool& covered, submission& set, size_t index) NOEXCEPT;

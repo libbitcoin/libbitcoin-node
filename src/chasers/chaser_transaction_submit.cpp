@@ -107,7 +107,7 @@ void chaser_transaction::submit_announced(const transactions_cptr& txs,
 // admitted, and next tx starts another. Announced set is a batch, not a
 // package, so a tx of it not accepted, or exceeding a pool limit, is passed
 // over as if stored. A tx is accepted only if each parent is confirmed,
-// pooled, or accepted before it in set.
+// confirmable, or accepted before it in set.
 void chaser_transaction::do_submit(const transactions_cptr& txs, bool test,
     bool announced, size_t slot, const submit_handler& handler) NOEXCEPT
 {
@@ -347,7 +347,7 @@ bool chaser_transaction::is_dependent(const submission& set) const NOEXCEPT
 }
 
 // private
-// Set tx is stored if pooled or confirmed (not coinbase), pooled held by peer.
+// Set tx is stored if confirmed or confirmable (not coinbase), held by peer.
 void chaser_transaction::hold(submission& set) NOEXCEPT
 {
     const auto& query = archive();
@@ -357,8 +357,7 @@ void chaser_transaction::hold(submission& set) NOEXCEPT
     {
         const auto& tx = *set.txs->at(index);
         const auto link = to_stored(tx);
-        set.stored.at(index) = !tx.is_coinbase() && !link.is_terminal() &&
-            (query.is_pooled(link) || query.is_confirmed_tx(link));
+        set.stored.at(index) = !tx.is_coinbase() && is_held(link);
 
         if (!set.stored.at(index))
             continue;
@@ -396,10 +395,18 @@ bool chaser_transaction::spends_held(
 // private
 bool chaser_transaction::is_held(const chain::input& in) const NOEXCEPT
 {
-    const auto& query = archive();
-    const database::tx_link parent{ in.metadata.parent_tx };
-    return !parent.is_terminal() &&
-        (query.is_confirmed_tx(parent) || query.is_pooled(parent));
+    return is_held(database::tx_link{ in.metadata.parent_tx });
+}
+
+// private
+bool chaser_transaction::is_held(const database::tx_link& link) const NOEXCEPT
+{
+    if (link.is_terminal())
+        return false;
+
+    const auto state = archive().get_tx_state(link);
+    return state == database::tx_state::confirmed ||
+        state == database::tx_state::confirmable;
 }
 
 // private

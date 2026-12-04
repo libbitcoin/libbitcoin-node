@@ -160,6 +160,45 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__submit__valid_twice__duplicate_transact
     BC_REQUIRE_EQUAL(submit(package({ tx })).first, node::error::duplicate_transaction);
 }
 
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit__pooled_rival_confirmed__confirmed_double_spend, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value - 1'000);
+    const auto second = spend(parent_value - 2'000);
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto confirmed = !confirm(second).is_terminal();
+    const auto bounded = celled(query_.to_tx(second->hash(false)), pool::algorithm::boundary);
+    const auto again = submit(package({ spend(parent_value - 1'000) }));
+    const auto test = submit(package({ spend(parent_value - 1'000) }), true);
+    const auto out = pool::algorithm::is_absent(cell(query_.to_tx(first->hash(false))));
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE(confirmed);
+    BC_REQUIRE(bounded);
+    BC_REQUIRE(out);
+    BC_REQUIRE_EQUAL(again.first, system::error::confirmed_double_spend);
+    BC_REQUIRE_EQUAL(test.first, system::error::confirmed_double_spend);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit__child_of_rivaled_parent__missing_previous_output, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value - 1'000);
+    const auto second = spend(parent_value - 2'000);
+    const auto child = spend(first->hash(false), parent_value - 3'000);
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto confirmed = !confirm(second).is_terminal();
+    const auto bounded = celled(query_.to_tx(second->hash(false)), pool::algorithm::boundary);
+    const auto result = submit(package({ child }));
+    const auto out = pool::algorithm::is_absent(cell(query_.to_tx(first->hash(false))));
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE(confirmed);
+    BC_REQUIRE(bounded);
+    BC_REQUIRE(out);
+    BC_REQUIRE_EQUAL(result.first, system::error::missing_previous_output);
+}
+
 BC_FIXTURE_TEST_CASE(chaser_transaction__submit__conflict__success_archived, chaser_transaction_pooling_setup_fixture)
 {
     const auto first = spend(parent_value);
