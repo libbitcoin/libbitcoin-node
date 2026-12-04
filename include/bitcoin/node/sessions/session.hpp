@@ -156,6 +156,19 @@ public:
     /// Sequence of the template held, zero if none yet (thread safe).
     virtual uint64_t template_generation() const NOEXCEPT;
 
+    /// Register a rig, with an extranonce of the size (none if zero).
+    virtual void register_rig(const mining_pool::identity& rig,
+        size_t extranonce, mining_pool::rig_handler&& handler) NOEXCEPT;
+
+    /// Authorize a worker of the rig, by its name and payout address.
+    virtual void authorize_worker(const database::rig_link& rig,
+        const std::string& name, mining_pool::address_kind kind,
+        const system::hash_digest& address,
+        mining_pool::worker_handler&& handler) NOEXCEPT;
+
+    /// Deregister rigs, their extranonces released.
+    virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
+
     /// Lowest rate (per virtual kilobyte) confirmed by the target block.
     void estimate(size_t target, estimate_mode mode,
         estimate_handler&& handler) NOEXCEPT;

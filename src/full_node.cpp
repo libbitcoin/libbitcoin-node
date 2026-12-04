@@ -285,6 +285,30 @@ uint64_t full_node::template_generation() const NOEXCEPT
     return chaser_template_.template_generation();
 }
 
+void full_node::register_rig(const identity& rig, size_t extranonce,
+    rig_handler&& handler) NOEXCEPT
+{
+    chaser_template_.register_rig(rig, extranonce, std::move(handler));
+}
+
+void full_node::authorize_worker(const database::rig_link& rig,
+    const std::string& name, address_kind kind,
+    const system::hash_digest& address, worker_handler&& handler) NOEXCEPT
+{
+    chaser_template_.authorize_worker(rig, name, kind, address,
+        std::move(handler));
+}
+
+void full_node::deregister_rigs(const database::rig_links& rigs) NOEXCEPT
+{
+    chaser_template_.deregister_rigs(rigs);
+}
+
+database::rig_link full_node::rig_frontier() const NOEXCEPT
+{
+    return chaser_template_.rig_frontier();
+}
+
 void full_node::get_hashes(map_handler&& handler) NOEXCEPT
 {
     chaser_download_.get_hashes(std::move(handler));

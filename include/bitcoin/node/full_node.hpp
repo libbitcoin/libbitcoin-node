@@ -29,7 +29,7 @@ namespace node {
 
 /// Thread safe.
 class BCN_API full_node
-  : public network::net
+  : public network::net, public mining_pool
 {
 public:
     using store = node::store;
@@ -126,6 +126,22 @@ public:
 
     /// Sequence of the template held, zero if none yet (thread safe).
     virtual uint64_t template_generation() const NOEXCEPT;
+
+    /// Register a rig, with an extranonce of the size (none if zero).
+    void register_rig(const identity& rig, size_t extranonce,
+        rig_handler&& handler) NOEXCEPT override;
+
+    /// Authorize a worker of the rig, by its name and payout address.
+    void authorize_worker(const database::rig_link& rig,
+        const std::string& name, address_kind kind,
+        const system::hash_digest& address,
+        worker_handler&& handler) NOEXCEPT override;
+
+    /// Deregister rigs, their extranonces released.
+    void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
+
+    /// Lowest active rig, the count of rigs if none (thread safe).
+    virtual database::rig_link rig_frontier() const NOEXCEPT;
 
     /// Manage download queue.
     virtual void get_hashes(map_handler&& handler) NOEXCEPT;

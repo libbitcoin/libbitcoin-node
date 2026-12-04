@@ -218,6 +218,25 @@ uint64_t session::template_generation() const NOEXCEPT
     return node_.template_generation();
 }
 
+void session::register_rig(const mining_pool::identity& rig,
+    size_t extranonce, mining_pool::rig_handler&& handler) NOEXCEPT
+{
+    node_.register_rig(rig, extranonce, std::move(handler));
+}
+
+void session::authorize_worker(const database::rig_link& rig,
+    const std::string& name, mining_pool::address_kind kind,
+    const system::hash_digest& address,
+    mining_pool::worker_handler&& handler) NOEXCEPT
+{
+    node_.authorize_worker(rig, name, kind, address, std::move(handler));
+}
+
+void session::deregister_rigs(const database::rig_links& rigs) NOEXCEPT
+{
+    node_.deregister_rigs(rigs);
+}
+
 void session::estimate(size_t target, estimate_mode mode,
     estimate_handler&& handler) NOEXCEPT
 {

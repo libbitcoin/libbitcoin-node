@@ -111,6 +111,8 @@ struct chaser_template_setup_fixture
   : p2p_setup_fixture
 {
     using built = std::tuple<code, size_t, database::tx_links>;
+    using registered = std::tuple<code, database::rig_link, data_chunk>;
+    using authorized = std::pair<code, database::worker_link>;
 
     inline chaser_template_setup_fixture(uint64_t increase=zero)
       : p2p_setup_fixture(stored_parent, [=](configuration& config)
@@ -182,6 +184,70 @@ struct chaser_template_setup_fixture
     database::tx_link link(const chain::transaction::cptr& tx)
     {
         return query_.to_tx(tx->hash(false));
+    }
+
+    // Register a rig of the client, with an extranonce of the size.
+    registered enroll(size_t size=4, const std::string& client="client")
+    {
+        using pool = node::mining_pool;
+        std::promise<registered> promise{};
+        node_.register_rig({ pool::service_t::stratum_v2,
+            pool::transport_t::noise,
+            network::config::address{ "1.2.3.4:5" }, client }, size,
+            [&](const code& ec, const database::rig_link& link,
+                const data_chunk& extranonce) NOEXCEPT
+            {
+                promise.set_value({ ec, link, extranonce });
+            });
+
+        return promise.get_future().get();
+    }
+
+    // Register rigs with an extranonce of the size until one fails.
+    std::pair<code, database::rig_links> enroll_all(size_t size)
+    {
+        database::rig_links links{};
+        auto rig = enroll(size);
+        for (; !std::get<0>(rig); rig = enroll(size))
+            links.push_back(std::get<1>(rig));
+
+        return { std::get<0>(rig), links };
+    }
+
+    // Authorize a worker of the rig with a p2tr address of the hash.
+    authorized authorize(const database::rig_link& rig,
+        const std::string& name="worker", const hash_digest& hash=null_hash)
+    {
+        using pool = node::mining_pool;
+        std::promise<authorized> promise{};
+        node_.authorize_worker(rig, name, pool::address_kind::p2tr, hash,
+            [&](const code& ec, const database::worker_link& link) NOEXCEPT
+            {
+                promise.set_value({ ec, link });
+            });
+
+        return promise.get_future().get();
+    }
+
+    // Deregister the rigs, returning once the pool has done so.
+    void drop(const database::rig_links& rigs)
+    {
+        node_.deregister_rigs(rigs);
+        held();
+    }
+
+    database::table::rig::record rig(const database::rig_link& link)
+    {
+        database::table::rig::record out{};
+        query_.rig.get_rig(out, link);
+        return out;
+    }
+
+    database::table::worker::record worker(const database::worker_link& link)
+    {
+        database::table::worker::record out{};
+        query_.rig.get_worker(out, link);
+        return out;
     }
 };
 
@@ -358,6 +424,190 @@ BC_FIXTURE_TEST_CASE(chaser_template__get_template__fees_over_increase__replaced
     const auto ec = submit(package({ spend(parent_value - 1'001u) }));
     BC_REQUIRE_EQUAL(ec, node::error::success);
     BC_REQUIRE_EQUAL(held()->sequence, 2u);
+}
+
+// mining pool
+
+BC_AUTO_TEST_CASE(chaser_template__rig_frontier__no_rigs__zero)
+{
+    BC_REQUIRE_EQUAL(node_.rig_frontier().value, 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__register_rig__size__active_row_with_extranonce)
+{
+    const auto [ec, link, extranonce] = enroll(4, "client");
+    const auto row = rig(link);
+    BC_REQUIRE_EQUAL(ec, node::error::success);
+    BC_REQUIRE_EQUAL(link.value, 0u);
+    BC_REQUIRE_EQUAL(extranonce.size(), 4u);
+    BC_REQUIRE(query_.rig.is_active_rig(link));
+    BC_REQUIRE(row.service_ == database::table::rig::service::stratum_v2);
+    BC_REQUIRE(row.transport_ == database::table::rig::transport::noise);
+    BC_REQUIRE_EQUAL(row.extranonce_size, 4u);
+    BC_REQUIRE(std::equal(extranonce.begin(), extranonce.end(), row.extranonce.begin()));
+    BC_REQUIRE_EQUAL(std::string(row.client.begin(), std::next(row.client.begin(), 6)), "client");
+    BC_REQUIRE_EQUAL(row.port, 5u);
+    BC_REQUIRE_EQUAL(row.worker_fk, database::worker_link::terminal);
+    BC_REQUIRE_NE(row.connected, 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__register_rig__zero_size__no_extranonce)
+{
+    const auto [ec, link, extranonce] = enroll(0);
+    BC_REQUIRE_EQUAL(ec, node::error::success);
+    BC_REQUIRE(extranonce.empty());
+    BC_REQUIRE_EQUAL(rig(link).extranonce_size, 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__register_rig__two__sequential_links_distinct_extranonces)
+{
+    const auto first = enroll();
+    const auto second = enroll();
+    BC_REQUIRE_EQUAL(std::get<1>(first).value, 0u);
+    BC_REQUIRE_EQUAL(std::get<1>(second).value, 1u);
+    BC_REQUIRE_NE(std::get<2>(first), std::get<2>(second));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__register_rig__long_client__truncated_to_row)
+{
+    const auto link = std::get<1>(enroll(4, std::string(40, 'x')));
+    const auto row = rig(link);
+    BC_REQUIRE_EQUAL(std::string(row.client.begin(), row.client.end()), std::string(row.client.size(), 'x'));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__register_rig__one_byte_exhausted__oversubscribed)
+{
+    const auto [ec, links] = enroll_all(1);
+    BC_REQUIRE_EQUAL(ec, network::error::oversubscribed);
+    BC_REQUIRE(!links.empty());
+    BC_REQUIRE(links.size() <= 256u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__register_rig__stopped__service_stopped)
+{
+    node_.close();
+    const auto [ec, link, extranonce] = enroll();
+    BC_REQUIRE_EQUAL(ec, network::error::service_stopped);
+    BC_REQUIRE(link.is_terminal());
+    BC_REQUIRE(extranonce.empty());
+}
+
+BC_AUTO_TEST_CASE(chaser_template__authorize_worker__rig__worker_row_at_head)
+{
+    const auto link = std::get<1>(enroll());
+    const auto [ec, first] = authorize(link, "name", one_hash);
+    const auto row = worker(first);
+    BC_REQUIRE_EQUAL(ec, node::error::success);
+    BC_REQUIRE_EQUAL(first.value, 0u);
+    BC_REQUIRE_EQUAL(query_.rig.to_worker(link).value, first.value);
+    BC_REQUIRE_EQUAL(row.rig_fk, link.value);
+    BC_REQUIRE(row.kind == database::table::worker::address_kind::p2tr);
+    BC_REQUIRE_EQUAL(row.address_hash, one_hash);
+    BC_REQUIRE_EQUAL(std::string(row.name.begin(), std::next(row.name.begin(), 4)), "name");
+    BC_REQUIRE_EQUAL(row.share_fk, database::share_link::terminal);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__authorize_worker__two__chain_newest_first)
+{
+    const auto link = std::get<1>(enroll());
+    const auto first = authorize(link, "first").second;
+    const auto second = authorize(link, "second").second;
+    BC_REQUIRE(query_.rig.to_workers(link) == database::worker_links({ second.value, first.value }));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__authorize_worker__stopped__service_stopped)
+{
+    const auto link = std::get<1>(enroll());
+    node_.close();
+    const auto [ec, first] = authorize(link);
+    BC_REQUIRE_EQUAL(ec, network::error::service_stopped);
+    BC_REQUIRE(first.is_terminal());
+}
+
+BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__no_shares__inactive_and_rows_reused)
+{
+    const auto link = std::get<1>(enroll());
+    const auto first = authorize(link, "first").second;
+    drop({ link.value });
+    const auto inactive = !query_.rig.is_active_rig(link);
+    const auto again = std::get<1>(enroll());
+    const auto second = authorize(again, "second").second;
+    BC_REQUIRE(inactive);
+    BC_REQUIRE_EQUAL(again.value, link.value);
+    BC_REQUIRE_EQUAL(second.value, first.value);
+    BC_REQUIRE(query_.rig.is_active_rig(again));
+    BC_REQUIRE(query_.rig.to_workers(again) == database::worker_links({ second.value }));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__worker_with_share__rows_kept)
+{
+    const auto link = std::get<1>(enroll());
+    const auto first = authorize(link).second;
+    const auto share = query_.rig.set_share(first, {});
+    drop({ link.value });
+    const auto again = std::get<1>(enroll());
+    const auto second = authorize(again).second;
+    BC_REQUIRE(!share.is_terminal());
+    BC_REQUIRE(!query_.rig.is_active_rig(link));
+    BC_REQUIRE_EQUAL(again.value, 1u);
+    BC_REQUIRE_EQUAL(second.value, 1u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__many__all_inactive)
+{
+    const auto first = std::get<1>(enroll());
+    const auto second = std::get<1>(enroll());
+    const auto third = std::get<1>(enroll());
+    drop({ first.value, third.value });
+    BC_REQUIRE(!query_.rig.is_active_rig(first));
+    BC_REQUIRE(query_.rig.is_active_rig(second));
+    BC_REQUIRE(!query_.rig.is_active_rig(third));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__twice__once)
+{
+    const auto link = std::get<1>(enroll());
+    drop({ link.value, link.value });
+    const auto first = std::get<1>(enroll());
+    const auto second = std::get<1>(enroll());
+    BC_REQUIRE_EQUAL(first.value, link.value);
+    BC_REQUIRE_EQUAL(second.value, 1u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__rig_frontier__rigs__lowest_active)
+{
+    const auto first = std::get<1>(enroll());
+    const auto second = std::get<1>(enroll());
+    BC_REQUIRE_EQUAL(node_.rig_frontier().value, first.value);
+    BC_REQUIRE_EQUAL(second.value, 1u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__rig_frontier__lowest_deregistered__advances)
+{
+    const auto first = std::get<1>(enroll());
+    const auto second = std::get<1>(enroll());
+    drop({ first.value });
+    BC_REQUIRE_EQUAL(node_.rig_frontier().value, second.value);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__rig_frontier__all_deregistered__count)
+{
+    const auto first = std::get<1>(enroll());
+    const auto second = std::get<1>(enroll());
+    drop({ first.value, second.value });
+    BC_REQUIRE_EQUAL(node_.rig_frontier().value, 2u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__rig_frontier__lower_link_reused__moves_down)
+{
+    const auto first = std::get<1>(enroll());
+    const auto second = std::get<1>(enroll());
+    drop({ first.value });
+    const auto above = node_.rig_frontier().value;
+    const auto again = std::get<1>(enroll());
+    BC_REQUIRE_EQUAL(above, second.value);
+    BC_REQUIRE_EQUAL(again.value, first.value);
+    BC_REQUIRE_EQUAL(node_.rig_frontier().value, first.value);
 }
 
 BC_AUTO_TEST_SUITE_END()
