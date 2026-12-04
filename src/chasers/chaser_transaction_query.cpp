@@ -372,16 +372,17 @@ void chaser_transaction::do_get_unconfirmed_totals(
 
     if (closed())
     {
-        handler(network::error::service_stopped, {}, {});
+        handler(network::error::service_stopped, {}, {}, {});
         return;
     }
 
+    size_t txs{};
     database::address_totals worst{};
     database::address_totals best{};
     const auto& settings = node_settings().pool;
-    const auto ec = archive().pool.get_unconfirmed_totals(worst, best,
+    const auto ec = archive().pool.get_unconfirmed_totals(worst, best, txs,
         *receipts, settings.maximum_outcomes);
-    handler(ec, worst, best);
+    handler(ec, worst, best, txs);
 }
 
 // private

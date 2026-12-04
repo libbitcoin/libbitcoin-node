@@ -546,15 +546,15 @@ struct chaser_transaction_setup_fixture
     }
 
     using totals = database::address_totals;
-    using totaled = std::tuple<code, totals, totals>;
+    using totaled = std::tuple<code, totals, totals, size_t>;
     totaled get_unconfirmed_totals(const database::pool_receipts& receipts)
     {
         std::promise<totaled> promise{};
         node_.get_unconfirmed_totals(system::to_shared(receipts),
             [&](const code& ec, const totals& worst,
-                const totals& best) NOEXCEPT
+                const totals& best, size_t txs) NOEXCEPT
         {
-            promise.set_value({ ec, worst, best });
+            promise.set_value({ ec, worst, best, txs });
         });
 
         return promise.get_future().get();

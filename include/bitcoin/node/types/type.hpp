@@ -61,7 +61,7 @@ typedef std::function<void(const code&,
 typedef std::function<void(const code&,
     const fee_rates_cptr&)> confirmable_fees_handler;
 typedef std::function<void(const code&, const database::address_totals&,
-    const database::address_totals&)> unconfirmed_totals_handler;
+    const database::address_totals&, size_t)> unconfirmed_totals_handler;
 typedef std::shared_ptr<const database::pool_states> pool_states_cptr;
 typedef std::shared_ptr<const database::pool_entries> pool_entries_cptr;
 typedef std::function<void(const code&,

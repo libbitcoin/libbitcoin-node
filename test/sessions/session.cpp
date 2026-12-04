@@ -573,7 +573,7 @@ BC_AUTO_TEST_CASE(protocol__get_unconfirmed_totals__no_receipts__zero_totals)
     database::address_totals worst{};
     database::address_totals best{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_unconfirmed_totals(system::to_shared<database::pool_receipts>(), [&](const code& ec, const database::address_totals& lower, const database::address_totals& upper) NOEXCEPT
+    protocol.get_unconfirmed_totals(system::to_shared<database::pool_receipts>(), [&](const code& ec, const database::address_totals& lower, const database::address_totals& upper, size_t) NOEXCEPT
     {
         worst = lower;
         best = upper;

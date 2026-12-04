@@ -200,10 +200,11 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_fees__relay_off_pooled_
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__no_receipts__zeros, chaser_transaction_pooling_setup_fixture)
 {
-    const auto [ec, worst, best] = get_unconfirmed_totals({});
+    const auto [ec, worst, best, txs] = get_unconfirmed_totals({});
     BC_REQUIRE_EQUAL(ec, database::error::success);
     BC_REQUIRE_EQUAL(worst.funded_count, 0u);
     BC_REQUIRE_EQUAL(best.funded_count, 0u);
+    BC_REQUIRE_EQUAL(txs, 0u);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__pooled_tx__its_value, chaser_transaction_pooling_setup_fixture)
@@ -211,19 +212,21 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__pooled_tx__its_
     const auto tx = spend(parent_value - 1'000);
     const auto result = submit(package({ tx }));
     const auto link = query_.to_tx(tx->hash(false));
-    const auto [ec, worst, best] = get_unconfirmed_totals({ { link.value, 42u, {} } });
+    const auto [ec, worst, best, txs] = get_unconfirmed_totals({ { link.value, 42u, {} } });
     BC_REQUIRE_EQUAL(result.first, node::error::success);
     BC_REQUIRE_EQUAL(ec, database::error::success);
     BC_REQUIRE_EQUAL(worst.funded_value, 42u);
     BC_REQUIRE_EQUAL(best.funded_value, 42u);
+    BC_REQUIRE_EQUAL(txs, 1u);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__tx_not_pooled__zeros, chaser_transaction_pooling_setup_fixture)
 {
-    const auto [ec, worst, best] = get_unconfirmed_totals({ { 0u, 42u, {} } });
+    const auto [ec, worst, best, txs] = get_unconfirmed_totals({ { 0u, 42u, {} } });
     BC_REQUIRE_EQUAL(ec, database::error::success);
     BC_REQUIRE_EQUAL(worst.funded_count, 0u);
     BC_REQUIRE_EQUAL(best.funded_count, 0u);
+    BC_REQUIRE_EQUAL(txs, 0u);
 }
 
 // get_pool_states
