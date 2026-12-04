@@ -170,6 +170,26 @@ public:
     void get_unconfirmed_totals(const pool_receipts_cptr& receipts,
         unconfirmed_totals_handler&& handler) NOEXCEPT;
 
+    /// State and fee of each pooled tx of links, by link.
+    void get_pool_states(const tx_links_cptr& links,
+        pool_states_handler&& handler) NOEXCEPT;
+
+    /// Entry of each confirmable tx of links, in order.
+    void get_pool_entries(const tx_links_cptr& links,
+        pool_entries_handler&& handler) NOEXCEPT;
+
+    /// Entries of the confirmable txs, in pool order.
+    void get_confirmable_entries(
+        pool_entries_handler&& handler) NOEXCEPT;
+
+    /// Tx links of the confirmable ancestors or descendants of tx.
+    void get_confirmable_relatives(const database::tx_link& link,
+        bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT;
+
+    /// Entries of the confirmable ancestors or descendants of tx.
+    void get_relative_entries(const database::tx_link& link,
+        bool ancestors, pool_entries_handler&& handler) NOEXCEPT;
+
     /// Handle performance, base returns false (implied terminate).
     virtual void performance(object_key channel, uint64_t speed,
         network::result_handler&& handler) NOEXCEPT;
