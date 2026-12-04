@@ -78,41 +78,49 @@ public:
         estimate_handler&& handler) NOEXCEPT;
 
     /// Tx links of the confirmable txs, in pool order.
-    virtual void get_confirmable_txs(
+    virtual void get_confirmable_txs(bool conflicts,
         confirmable_txs_handler&& handler) NOEXCEPT;
 
     /// Fee rate tuples of the confirmable txs, in pool order.
-    virtual void get_confirmable_fees(
+    virtual void get_confirmable_fees(bool conflicts,
         confirmable_fees_handler&& handler) NOEXCEPT;
 
-    /// Totals of receipts, in conflict outcomes of least and greatest value,
-    /// and count of confirmable txs among the receipts and their spenders.
+    /// Totals of receipts by outcome, with count of its txs and count of
+    /// confirmable txs, among the receipts and their spenders.
     virtual void get_unconfirmed_totals(const pool_receipts_cptr& receipts,
+        database::pool_outcome outcome,
         unconfirmed_totals_handler&& handler) NOEXCEPT;
 
     /// State and fee of each pooled tx of links, by link.
-    virtual void get_pool_states(const tx_links_cptr& links,
+    virtual void get_pool_states(const tx_links_cptr& links, bool conflicts,
+        pool_states_handler&& handler) NOEXCEPT;
+
+    /// As get_pool_states, by outcome of receipts.
+    virtual void get_unconfirmed_states(const tx_links_cptr& links,
+        const pool_receipts_cptr& receipts, database::pool_outcome outcome,
         pool_states_handler&& handler) NOEXCEPT;
 
     /// Entry of each confirmable tx of links, in order.
-    virtual void get_pool_entries(const tx_links_cptr& links,
+    virtual void get_pool_entries(const tx_links_cptr& links, bool conflicts,
         pool_entries_handler&& handler) NOEXCEPT;
 
     /// Entries of the confirmable txs, in pool order.
-    virtual void get_confirmable_entries(
+    virtual void get_confirmable_entries(bool conflicts,
         pool_entries_handler&& handler) NOEXCEPT;
 
     /// Tx links with times of the confirmable txs, in pool order.
-    virtual void get_confirmable_times(
+    virtual void get_confirmable_times(bool conflicts,
         pool_times_handler&& handler) NOEXCEPT;
 
     /// Tx links of the confirmable relatives of the confirmable tx of links.
     virtual void get_confirmable_relatives(const tx_links_cptr& links,
-        bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT;
+        bool ancestors, bool conflicts,
+        confirmable_txs_handler&& handler) NOEXCEPT;
 
     /// Entries of the confirmable relatives of the confirmable tx of links.
     virtual void get_relative_entries(const tx_links_cptr& links,
-        bool ancestors, pool_entries_handler&& handler) NOEXCEPT;
+        bool ancestors, bool conflicts,
+        pool_entries_handler&& handler) NOEXCEPT;
 
     /// Count of changes to the pool (thread safe).
     uint64_t pool_generation() const NOEXCEPT override;
@@ -168,28 +176,34 @@ protected:
         const template_handler& handler) NOEXCEPT;
     virtual void do_estimate(size_t target, estimate_mode mode,
         const estimate_handler& handler) NOEXCEPT;
-    virtual void do_get_confirmable_txs(
+    virtual void do_get_confirmable_txs(bool conflicts,
         const confirmable_txs_handler& handler) NOEXCEPT;
-    virtual void do_get_confirmable_fees(
+    virtual void do_get_confirmable_fees(bool conflicts,
         const confirmable_fees_handler& handler) NOEXCEPT;
     virtual void do_get_unconfirmed_totals(const pool_receipts_cptr& receipts,
+        database::pool_outcome outcome,
         const unconfirmed_totals_handler& handler) NOEXCEPT;
-    virtual void do_get_pool_states(const tx_links_cptr& links,
+    virtual void do_get_pool_states(const tx_links_cptr& links, bool conflicts,
+        const pool_states_handler& handler) NOEXCEPT;
+    virtual void do_get_unconfirmed_states(const tx_links_cptr& links,
+        const pool_receipts_cptr& receipts, database::pool_outcome outcome,
         const pool_states_handler& handler) NOEXCEPT;
     virtual void do_get_pool_entries(const tx_links_cptr& links,
+        bool conflicts, const pool_entries_handler& handler) NOEXCEPT;
+    virtual void do_get_confirmable_entries(bool conflicts,
         const pool_entries_handler& handler) NOEXCEPT;
-    virtual void do_get_confirmable_entries(
-        const pool_entries_handler& handler) NOEXCEPT;
-    virtual void do_get_confirmable_times(
+    virtual void do_get_confirmable_times(bool conflicts,
         const pool_times_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_relatives(const tx_links_cptr& links,
-        bool ancestors, const confirmable_txs_handler& handler) NOEXCEPT;
+        bool ancestors, bool conflicts,
+        const confirmable_txs_handler& handler) NOEXCEPT;
     virtual void do_get_relative_entries(const tx_links_cptr& links,
-        bool ancestors, const pool_entries_handler& handler) NOEXCEPT;
+        bool ancestors, bool conflicts,
+        const pool_entries_handler& handler) NOEXCEPT;
 
     /// Confirmable tx of links, not_found if none.
     virtual code get_confirmable(database::tx_link& out,
-        const database::tx_links& links) const NOEXCEPT;
+        const database::tx_links& links, bool conflicts) NOEXCEPT;
 
     /// Recompute pool context and sweep index by it if due, closing pool if not
     /// current or context not reusable, and map scan starts: built once

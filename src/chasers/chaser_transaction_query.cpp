@@ -105,86 +105,101 @@ void chaser_transaction::estimate(size_t target, estimate_mode mode,
     POST(do_estimate, target, mode, std::move(handler));
 }
 
-void chaser_transaction::get_confirmable_txs(
+void chaser_transaction::get_confirmable_txs(bool conflicts,
     confirmable_txs_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_confirmable_txs, std::move(handler));
+    POST(do_get_confirmable_txs, conflicts, std::move(handler));
 }
 
-void chaser_transaction::get_confirmable_fees(
+void chaser_transaction::get_confirmable_fees(bool conflicts,
     confirmable_fees_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_confirmable_fees, std::move(handler));
+    POST(do_get_confirmable_fees, conflicts, std::move(handler));
 }
 
 void chaser_transaction::get_unconfirmed_totals(
-    const pool_receipts_cptr& receipts,
+    const pool_receipts_cptr& receipts, database::pool_outcome outcome,
     unconfirmed_totals_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_unconfirmed_totals, receipts, std::move(handler));
+    POST(do_get_unconfirmed_totals, receipts, outcome, std::move(handler));
 }
 
 void chaser_transaction::get_pool_states(const tx_links_cptr& links,
+    bool conflicts, pool_states_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_pool_states, links, conflicts, std::move(handler));
+}
+
+void chaser_transaction::get_unconfirmed_states(const tx_links_cptr& links,
+    const pool_receipts_cptr& receipts, database::pool_outcome outcome,
     pool_states_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_pool_states, links, std::move(handler));
+    POST(do_get_unconfirmed_states, links, receipts, outcome,
+        std::move(handler));
 }
 
 void chaser_transaction::get_pool_entries(const tx_links_cptr& links,
+    bool conflicts, pool_entries_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_pool_entries, links, conflicts, std::move(handler));
+}
+
+void chaser_transaction::get_confirmable_entries(bool conflicts,
     pool_entries_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_pool_entries, links, std::move(handler));
+    POST(do_get_confirmable_entries, conflicts, std::move(handler));
 }
 
-void chaser_transaction::get_confirmable_entries(
-    pool_entries_handler&& handler) NOEXCEPT
-{
-    if (closed())
-        return;
-
-    POST(do_get_confirmable_entries, std::move(handler));
-}
-
-void chaser_transaction::get_confirmable_times(
+void chaser_transaction::get_confirmable_times(bool conflicts,
     pool_times_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_confirmable_times, std::move(handler));
+    POST(do_get_confirmable_times, conflicts, std::move(handler));
 }
 
 void chaser_transaction::get_confirmable_relatives(const tx_links_cptr& links,
-    bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT
+    bool ancestors, bool conflicts,
+    confirmable_txs_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_confirmable_relatives, links, ancestors, std::move(handler));
+    POST(do_get_confirmable_relatives, links, ancestors, conflicts,
+        std::move(handler));
 }
 
 void chaser_transaction::get_relative_entries(const tx_links_cptr& links,
-    bool ancestors, pool_entries_handler&& handler) NOEXCEPT
+    bool ancestors, bool conflicts,
+    pool_entries_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_get_relative_entries, links, ancestors, std::move(handler));
+    POST(do_get_relative_entries, links, ancestors, conflicts,
+        std::move(handler));
 }
 
 // private
@@ -206,21 +221,24 @@ void chaser_transaction::do_build_template(bool detailed,
     }
 
     // The template is the first block of a projection.
-    const auto& settings = node_settings().pool;
     const auto& query = archive();
     query::pool_projection projection{};
     const auto built = to_shared<database::pool_template>();
     const auto txs = to_shared<database::template_txs>();
     const auto start = now();
-    auto ec = query.pool.get_pool_template(*built, projection, block_limit(),
-        settings.maximum_chunk_depth, settings.cutoff_rate_(),
-        settings.bytes_per_sigop, settings.maximum_outcomes);
-
-    if (!ec && detailed)
-        ec = query.pool.get_template_txs(*txs, built->links);
+    const auto ok = query.pool.get_pool_template(*built, projection,
+        block_limit()) && (!detailed ||
+        query.pool.get_template_txs(*txs, built->links));
 
     report(pool_scan::template_, start);
-    handler(ec, context_.pool, context_.previous, built, txs);
+    if (!ok)
+    {
+        handler(fault(database::error::integrity), {}, {}, {}, {});
+        return;
+    }
+
+    handler(database::error::success, context_.pool, context_.previous, built,
+        txs);
 }
 
 // private
@@ -271,17 +289,14 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
     }
 
     const auto projected = held ?
-        query.pool.get_pool_continuation(estimate_.projection, count, limit,
-            settings.maximum_chunk_depth, settings.bytes_per_sigop) :
-        query.pool.get_pool_projection(estimate_.projection, count, limit,
-            settings.maximum_chunk_depth, settings.cutoff_rate_(),
-            settings.bytes_per_sigop, settings.maximum_outcomes);
+        query.pool.get_pool_continuation(estimate_.projection, count, limit) :
+        query.pool.get_pool_projection(estimate_.projection, count, limit);
 
     report(pool_scan::projection, start);
-    estimate_.estimating = !projected;
-    if (projected)
+    estimate_.estimating = projected;
+    if (!projected)
     {
-        handler(fault(projected), {});
+        handler(fault(database::error::integrity), {});
         return;
     }
 
@@ -291,11 +306,11 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
         const auto whole = floored_subtract(context_.pool.height,
             context_.floor);
         const auto heights = std::min(whole, conservative_estimate_window);
-        if (const auto ec = query.pool.get_pool_arrivals(estimate_.arrivals,
-            context_.pool.height, heights, settings.bytes_per_sigop))
+        if (!query.pool.get_pool_arrivals(estimate_.arrivals,
+            context_.pool.height, heights))
         {
             estimate_.estimating = false;
-            handler(fault(ec), {});
+            handler(fault(database::error::integrity), {});
             return;
         }
 
@@ -323,7 +338,7 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
 }
 
 // private
-void chaser_transaction::do_get_confirmable_txs(
+void chaser_transaction::do_get_confirmable_txs(bool conflicts,
     const confirmable_txs_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -342,13 +357,19 @@ void chaser_transaction::do_get_confirmable_txs(
 
     const auto links = to_shared<database::tx_links>();
     const auto start = now();
-    const auto ec = archive().pool.get_confirmable_txs(*links);
+    const auto ok = archive().pool.get_confirmable_txs(*links, conflicts);
     report(pool_scan::confirmable, start);
-    handler(ec, links);
+    if (!ok)
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    handler(database::error::success, links);
 }
 
 // private
-void chaser_transaction::do_get_confirmable_fees(
+void chaser_transaction::do_get_confirmable_fees(bool conflicts,
     const confirmable_fees_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -367,14 +388,20 @@ void chaser_transaction::do_get_confirmable_fees(
 
     const auto rates = to_shared<database::fee_rates>();
     const auto start = now();
-    const auto ec = archive().pool.get_confirmable_fees(*rates);
+    const auto ok = archive().pool.get_confirmable_fees(*rates, conflicts);
     report(pool_scan::confirmable, start);
-    handler(ec, rates);
+    if (!ok)
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    handler(database::error::success, rates);
 }
 
 // private
 void chaser_transaction::do_get_unconfirmed_totals(
-    const pool_receipts_cptr& receipts,
+    const pool_receipts_cptr& receipts, database::pool_outcome outcome,
     const unconfirmed_totals_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -386,16 +413,43 @@ void chaser_transaction::do_get_unconfirmed_totals(
     }
 
     size_t txs{};
-    database::address_totals worst{};
-    database::address_totals best{};
-    const auto& settings = node_settings().pool;
-    const auto ec = archive().pool.get_unconfirmed_totals(worst, best, txs,
-        *receipts, settings.maximum_outcomes);
-    handler(ec, worst, best, txs);
+    size_t confirmable{};
+    database::address_totals totals{};
+    if (!archive().pool.get_unconfirmed_totals(totals, txs, confirmable,
+        *receipts, outcome))
+    {
+        handler(fault(database::error::integrity), {}, {}, {});
+        return;
+    }
+
+    handler(database::error::success, totals, txs, confirmable);
 }
 
 // private
 void chaser_transaction::do_get_pool_states(const tx_links_cptr& links,
+    bool conflicts, const pool_states_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    const auto states = to_shared<database::pool_states>();
+    if (!archive().pool.get_pool_states(*states, *links, conflicts))
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    handler(database::error::success, states);
+}
+
+// private
+void chaser_transaction::do_get_unconfirmed_states(const tx_links_cptr& links,
+    const pool_receipts_cptr& receipts, database::pool_outcome outcome,
     const pool_states_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -407,13 +461,19 @@ void chaser_transaction::do_get_pool_states(const tx_links_cptr& links,
     }
 
     const auto states = to_shared<database::pool_states>();
-    const auto ec = archive().pool.get_pool_states(*states, *links);
-    handler(ec, states);
+    if (!archive().pool.get_unconfirmed_states(*states, *links, *receipts,
+        outcome))
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    handler(database::error::success, states);
 }
 
 // private
 void chaser_transaction::do_get_pool_entries(const tx_links_cptr& links,
-    const pool_entries_handler& handler) NOEXCEPT
+    bool conflicts, const pool_entries_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -430,12 +490,17 @@ void chaser_transaction::do_get_pool_entries(const tx_links_cptr& links,
     }
 
     const auto entries = to_shared<database::pool_entries>();
-    const auto ec = archive().pool.get_pool_entries(*entries, *links);
-    handler(ec, entries);
+    if (!archive().pool.get_pool_entries(*entries, *links, conflicts))
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    handler(database::error::success, entries);
 }
 
 // private
-void chaser_transaction::do_get_confirmable_entries(
+void chaser_transaction::do_get_confirmable_entries(bool conflicts,
     const pool_entries_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -454,19 +519,19 @@ void chaser_transaction::do_get_confirmable_entries(
 
     database::tx_links links{};
     const auto& pool = archive().pool;
-    if (const auto ec = pool.get_confirmable_txs(links))
+    const auto entries = to_shared<database::pool_entries>();
+    if (!pool.get_confirmable_txs(links, conflicts) ||
+        !pool.get_pool_entries(*entries, links, conflicts))
     {
-        handler(ec, {});
+        handler(fault(database::error::integrity), {});
         return;
     }
 
-    const auto entries = to_shared<database::pool_entries>();
-    const auto ec = pool.get_pool_entries(*entries, links);
-    handler(ec, entries);
+    handler(database::error::success, entries);
 }
 
 // private
-void chaser_transaction::do_get_confirmable_times(
+void chaser_transaction::do_get_confirmable_times(bool conflicts,
     const pool_times_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -484,13 +549,18 @@ void chaser_transaction::do_get_confirmable_times(
     }
 
     const auto times = to_shared<database::pool_times>();
-    const auto ec = archive().pool.get_confirmable_times(*times);
-    handler(ec, times);
+    if (!archive().pool.get_confirmable_times(*times, conflicts))
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    handler(database::error::success, times);
 }
 
 // private
 void chaser_transaction::do_get_confirmable_relatives(
-    const tx_links_cptr& links, bool ancestors,
+    const tx_links_cptr& links, bool ancestors, bool conflicts,
     const confirmable_txs_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -508,21 +578,29 @@ void chaser_transaction::do_get_confirmable_relatives(
     }
 
     database::tx_link link{};
-    if (const auto ec = get_confirmable(link, *links))
+    if (const auto ec = get_confirmable(link, *links, conflicts))
     {
         handler(ec, {});
         return;
     }
 
     const auto& pool = archive().pool;
-    handler(error::success, to_shared<database::tx_links>(ancestors ?
-        pool.to_confirmable_ancestors(link) :
-        pool.to_confirmable_descendants(link)));
+    const auto relatives = to_shared<database::tx_links>();
+    if (!(ancestors ?
+        pool.get_confirmable_ancestors(*relatives, link, conflicts) :
+        pool.get_confirmable_descendants(*relatives, link, conflicts)))
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    handler(error::success, relatives);
 }
 
 // private
 void chaser_transaction::do_get_relative_entries(const tx_links_cptr& links,
-    bool ancestors, const pool_entries_handler& handler) NOEXCEPT
+    bool ancestors, bool conflicts,
+    const pool_entries_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -539,30 +617,36 @@ void chaser_transaction::do_get_relative_entries(const tx_links_cptr& links,
     }
 
     database::tx_link link{};
-    if (const auto ec = get_confirmable(link, *links))
+    if (const auto ec = get_confirmable(link, *links, conflicts))
     {
         handler(ec, {});
         return;
     }
 
     const auto& pool = archive().pool;
+    database::tx_links relatives{};
     const auto entries = to_shared<database::pool_entries>();
-    const auto ec = pool.get_pool_entries(*entries, ancestors ?
-        pool.to_confirmable_ancestors(link) :
-        pool.to_confirmable_descendants(link));
+    if (!(ancestors ?
+        pool.get_confirmable_ancestors(relatives, link, conflicts) :
+        pool.get_confirmable_descendants(relatives, link, conflicts)) ||
+        !pool.get_pool_entries(*entries, relatives, conflicts))
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
 
-    handler(ec, entries);
+    handler(database::error::success, entries);
 }
 
 // protected
 code chaser_transaction::get_confirmable(database::tx_link& out,
-    const database::tx_links& links) const NOEXCEPT
+    const database::tx_links& links, bool conflicts) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     database::pool_states states{};
-    if (const auto ec = archive().pool.get_pool_states(states, links))
-        return ec;
+    if (!archive().pool.get_pool_states(states, links, conflicts))
+        return fault(database::error::integrity);
 
     const auto confirmable = [&states](const auto& link) NOEXCEPT
     {

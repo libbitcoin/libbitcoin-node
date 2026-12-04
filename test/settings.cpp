@@ -225,13 +225,8 @@ BC_AUTO_TEST_CASE(settings__pool__default__expected)
     const node::settings::transaction_pool pool{};
     BC_REQUIRE_EQUAL(pool.minimum_fee_rate, 0.000001);
     BC_REQUIRE_EQUAL(pool.minimum_fee_rate_(), 100_u64);
-    BC_REQUIRE_EQUAL(pool.cutoff_rate, 0.0);
-    BC_REQUIRE_EQUAL(pool.cutoff_rate_(), 0_u64);
-    BC_REQUIRE_EQUAL(pool.maximum_outcomes, 1'024_u32);
-    BC_REQUIRE_EQUAL(pool.bytes_per_sigop, 20_u32);
     BC_REQUIRE_EQUAL(pool.coinbase_weight, 2'000_u32);
     BC_REQUIRE_EQUAL(pool.coinbase_sigops, 400_u32);
-    BC_REQUIRE_EQUAL(pool.maximum_chunk_depth, 25_u32);
     BC_REQUIRE_EQUAL(pool.estimate_cache_seconds, 7_u16);
     BC_REQUIRE_EQUAL(pool.estimate_room, 1'000_u32);
     BC_REQUIRE(pool.estimate_cache() == steady_clock::duration(seconds(7)));

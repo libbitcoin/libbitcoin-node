@@ -520,10 +520,10 @@ struct chaser_transaction_setup_fixture
     }
 
     using listed = std::pair<code, database::tx_links>;
-    listed get_confirmable_txs()
+    listed get_confirmable_txs(bool conflicts=true)
     {
         std::promise<listed> promise{};
-        node_.get_confirmable_txs([&](const code& ec,
+        node_.get_confirmable_txs(conflicts, [&](const code& ec,
             const node::tx_links_cptr& links) NOEXCEPT
         {
             promise.set_value({ ec, links ? *links : database::tx_links{} });
@@ -533,10 +533,10 @@ struct chaser_transaction_setup_fixture
     }
 
     using rated = std::pair<code, database::fee_rates>;
-    rated get_confirmable_fees()
+    rated get_confirmable_fees(bool conflicts=true)
     {
         std::promise<rated> promise{};
-        node_.get_confirmable_fees([&](const code& ec,
+        node_.get_confirmable_fees(conflicts, [&](const code& ec,
             const node::fee_rates_cptr& rates) NOEXCEPT
         {
             promise.set_value({ ec, rates ? *rates : database::fee_rates{} });
@@ -546,26 +546,44 @@ struct chaser_transaction_setup_fixture
     }
 
     using totals = database::address_totals;
-    using totaled = std::tuple<code, totals, totals, size_t>;
-    totaled get_unconfirmed_totals(const database::pool_receipts& receipts)
+    using outcome = database::pool_outcome;
+    using totaled = std::tuple<code, totals, size_t, size_t>;
+    totaled get_unconfirmed_totals(const database::pool_receipts& receipts,
+        outcome presented=outcome::pessimistic)
     {
         std::promise<totaled> promise{};
-        node_.get_unconfirmed_totals(system::to_shared(receipts),
-            [&](const code& ec, const totals& worst,
-                const totals& best, size_t txs) NOEXCEPT
+        node_.get_unconfirmed_totals(system::to_shared(receipts), presented,
+            [&](const code& ec, const totals& total, size_t txs,
+                size_t confirmable) NOEXCEPT
         {
-            promise.set_value({ ec, worst, best, txs });
+            promise.set_value({ ec, total, txs, confirmable });
         });
 
         return promise.get_future().get();
     }
 
     using stated = std::pair<code, database::pool_states>;
-    stated get_pool_states(const database::tx_links& links)
+    stated get_pool_states(const database::tx_links& links,
+        bool conflicts=true)
     {
         std::promise<stated> promise{};
-        node_.get_pool_states(system::to_shared(links), [&](const code& ec,
-            const node::pool_states_cptr& states) NOEXCEPT
+        node_.get_pool_states(system::to_shared(links), conflicts,
+            [&](const code& ec, const node::pool_states_cptr& states) NOEXCEPT
+        {
+            promise.set_value({ ec, states ? *states :
+                database::pool_states{} });
+        });
+
+        return promise.get_future().get();
+    }
+
+    stated get_unconfirmed_states(const database::tx_links& links,
+        const database::pool_receipts& receipts, outcome presented)
+    {
+        std::promise<stated> promise{};
+        node_.get_unconfirmed_states(system::to_shared(links),
+            system::to_shared(receipts), presented,
+            [&](const code& ec, const node::pool_states_cptr& states) NOEXCEPT
         {
             promise.set_value({ ec, states ? *states :
                 database::pool_states{} });
@@ -575,11 +593,12 @@ struct chaser_transaction_setup_fixture
     }
 
     using entered = std::pair<code, database::pool_entries>;
-    entered get_pool_entries(const database::tx_links& links)
+    entered get_pool_entries(const database::tx_links& links,
+        bool conflicts=true)
     {
         std::promise<entered> promise{};
-        node_.get_pool_entries(system::to_shared(links), [&](const code& ec,
-            const node::pool_entries_cptr& entries) NOEXCEPT
+        node_.get_pool_entries(system::to_shared(links), conflicts,
+            [&](const code& ec, const node::pool_entries_cptr& entries) NOEXCEPT
         {
             promise.set_value({ ec, entries ? *entries :
                 database::pool_entries{} });
@@ -588,10 +607,10 @@ struct chaser_transaction_setup_fixture
         return promise.get_future().get();
     }
 
-    entered get_confirmable_entries()
+    entered get_confirmable_entries(bool conflicts=true)
     {
         std::promise<entered> promise{};
-        node_.get_confirmable_entries([&](const code& ec,
+        node_.get_confirmable_entries(conflicts, [&](const code& ec,
             const node::pool_entries_cptr& entries) NOEXCEPT
         {
             promise.set_value({ ec, entries ? *entries :
@@ -602,10 +621,10 @@ struct chaser_transaction_setup_fixture
     }
 
     using timed = std::pair<code, database::pool_times>;
-    timed get_confirmable_times()
+    timed get_confirmable_times(bool conflicts=true)
     {
         std::promise<timed> promise{};
-        node_.get_confirmable_times([&](const code& ec,
+        node_.get_confirmable_times(conflicts, [&](const code& ec,
             const node::pool_times_cptr& times) NOEXCEPT
         {
             promise.set_value({ ec, times ? *times : database::pool_times{} });
@@ -615,12 +634,12 @@ struct chaser_transaction_setup_fixture
     }
 
     listed get_confirmable_relatives(const database::tx_link& link,
-        bool ancestors)
+        bool ancestors, bool conflicts=true)
     {
         std::promise<listed> promise{};
         const auto txs = system::to_shared(database::tx_links{ link.value });
-        node_.get_confirmable_relatives(txs, ancestors, [&](const code& ec,
-            const node::tx_links_cptr& links) NOEXCEPT
+        node_.get_confirmable_relatives(txs, ancestors, conflicts,
+            [&](const code& ec, const node::tx_links_cptr& links) NOEXCEPT
         {
             promise.set_value({ ec, links ? *links : database::tx_links{} });
         });
@@ -628,12 +647,13 @@ struct chaser_transaction_setup_fixture
         return promise.get_future().get();
     }
 
-    entered get_relative_entries(const database::tx_link& link, bool ancestors)
+    entered get_relative_entries(const database::tx_link& link, bool ancestors,
+        bool conflicts=true)
     {
         std::promise<entered> promise{};
         const auto txs = system::to_shared(database::tx_links{ link.value });
-        node_.get_relative_entries(txs, ancestors, [&](const code& ec,
-            const node::pool_entries_cptr& entries) NOEXCEPT
+        node_.get_relative_entries(txs, ancestors, conflicts,
+            [&](const code& ec, const node::pool_entries_cptr& entries) NOEXCEPT
         {
             promise.set_value({ ec, entries ? *entries :
                 database::pool_entries{} });
@@ -1087,7 +1107,7 @@ struct chaser_transaction_limit_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.node.pool.maximum_outcomes = 1;
+            config.database.maximum_outcomes = 1;
         })
     {
     }

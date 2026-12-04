@@ -326,7 +326,7 @@ bool protocol_header_in_70014::scan(fill& block) NOEXCEPT
     }
 
     database::tx_links links{};
-    if (archive().get_compact_links(links, short_ids, block.key))
+    if (!archive().get_compact_links(links, short_ids, block.key))
         return false;
 
     for (size_t index{}; index < positions.size(); ++index)
