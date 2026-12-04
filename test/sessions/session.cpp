@@ -53,6 +53,7 @@ public:
     using node::protocol::get_pool_states;
     using node::protocol::get_pool_entries;
     using node::protocol::get_confirmable_entries;
+    using node::protocol::get_confirmable_times;
     using node::protocol::get_confirmable_relatives;
     using node::protocol::get_relative_entries;
     using node::protocol::organize_submitted;
@@ -614,6 +615,18 @@ BC_AUTO_TEST_CASE(protocol__get_confirmable_entries__not_pooling__pooling_disabl
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
     protocol.get_confirmable_entries([&](const code& ec, const node::pool_entries_cptr&) NOEXCEPT
+    {
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE_EQUAL(promise.get_future().get(), error::pooling_disabled);
+}
+
+BC_AUTO_TEST_CASE(protocol__get_confirmable_times__not_pooling__pooling_disabled)
+{
+    std::promise<code> promise{};
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.get_confirmable_times([&](const code& ec, const node::pool_times_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });

@@ -183,6 +183,10 @@ public:
     void get_confirmable_entries(
         pool_entries_handler&& handler) NOEXCEPT;
 
+    /// Tx links with times of the confirmable txs, in pool order.
+    void get_confirmable_times(
+        pool_times_handler&& handler) NOEXCEPT;
+
     /// Tx links of the confirmable relatives of the confirmable tx of links.
     void get_confirmable_relatives(const tx_links_cptr& links,
         bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT;

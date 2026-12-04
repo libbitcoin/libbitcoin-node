@@ -304,6 +304,28 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_entries__parent_and_chi
     BC_REQUIRE_EQUAL(entries.back().tx, query_.to_tx(second->hash(false)).value);
 }
 
+// get_confirmable_times
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_times__relay_disabled__pooling_disabled, chaser_transaction_setup_fixture)
+{
+    const auto [ec, times] = get_confirmable_times();
+    BC_REQUIRE_EQUAL(ec, node::error::pooling_disabled);
+    BC_REQUIRE(times.empty());
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_times__parent_and_child__pool_order, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(first->hash(false), parent_value);
+    const auto result = submit(package({ first, second }));
+    const auto [ec, times] = get_confirmable_times();
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(times.size(), 2u);
+    BC_REQUIRE_EQUAL(times.front().tx, query_.to_tx(first->hash(false)).value);
+    BC_REQUIRE_EQUAL(times.back().tx, query_.to_tx(second->hash(false)).value);
+}
+
 // get_confirmable_relatives
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_relatives__relay_disabled__pooling_disabled, chaser_transaction_setup_fixture)

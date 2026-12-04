@@ -601,6 +601,19 @@ struct chaser_transaction_setup_fixture
         return promise.get_future().get();
     }
 
+    using timed = std::pair<code, database::pool_times>;
+    timed get_confirmable_times()
+    {
+        std::promise<timed> promise{};
+        node_.get_confirmable_times([&](const code& ec,
+            const node::pool_times_cptr& times) NOEXCEPT
+        {
+            promise.set_value({ ec, times ? *times : database::pool_times{} });
+        });
+
+        return promise.get_future().get();
+    }
+
     listed get_confirmable_relatives(const database::tx_link& link,
         bool ancestors)
     {

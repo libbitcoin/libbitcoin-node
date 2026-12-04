@@ -666,6 +666,12 @@ void full_node::get_confirmable_entries(
     chaser_transaction_.get_confirmable_entries(std::move(handler));
 }
 
+void full_node::get_confirmable_times(
+    pool_times_handler&& handler) NOEXCEPT
+{
+    chaser_transaction_.get_confirmable_times(std::move(handler));
+}
+
 void full_node::get_confirmable_relatives(const tx_links_cptr& links,
     bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT
 {

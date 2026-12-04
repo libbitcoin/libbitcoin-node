@@ -160,6 +160,15 @@ void chaser_transaction::get_confirmable_entries(
     POST(do_get_confirmable_entries, std::move(handler));
 }
 
+void chaser_transaction::get_confirmable_times(
+    pool_times_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_confirmable_times, std::move(handler));
+}
+
 void chaser_transaction::get_confirmable_relatives(const tx_links_cptr& links,
     bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT
 {
@@ -454,6 +463,29 @@ void chaser_transaction::do_get_confirmable_entries(
     const auto entries = to_shared<database::pool_entries>();
     const auto ec = pool.get_pool_entries(*entries, links);
     handler(ec, entries);
+}
+
+// private
+void chaser_transaction::do_get_confirmable_times(
+    const pool_times_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (!pooling_)
+    {
+        handler(error::pooling_disabled, {});
+        return;
+    }
+
+    const auto times = to_shared<database::pool_times>();
+    const auto ec = archive().pool.get_confirmable_times(*times);
+    handler(ec, times);
 }
 
 // private

@@ -258,6 +258,12 @@ void session::get_confirmable_entries(
     node_.get_confirmable_entries(std::move(handler));
 }
 
+void session::get_confirmable_times(
+    pool_times_handler&& handler) NOEXCEPT
+{
+    node_.get_confirmable_times(std::move(handler));
+}
+
 void session::get_confirmable_relatives(const tx_links_cptr& links,
     bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT
 {
