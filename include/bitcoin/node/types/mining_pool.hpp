@@ -51,6 +51,22 @@ public:
     typedef std::function<void(const code&, const database::rig_link&,
         const system::data_chunk&)> rig_handler;
 
+    /// The work of an accepted share, or of a block found.
+    struct work
+    {
+        /// The target met, compact.
+        uint32_t target{};
+
+        /// The block the job of a share builds on, or the block found.
+        database::header_link header{};
+
+        /// The miner built the coinbase, otherwise the pool.
+        bool miner_built{};
+
+        /// The coinbase pays the pool, otherwise the miner.
+        bool pool_paid{};
+    };
+
     /// The link of an authorized worker.
     typedef std::function<void(const code&,
         const database::worker_link&)> worker_handler;
@@ -64,6 +80,15 @@ public:
         const std::string& name, address_kind kind,
         const system::hash_digest& address,
         worker_handler&& handler) NOEXCEPT = 0;
+
+    /// Credit an accepted share to the worker, or count one rejected
+    /// against its rig.
+    virtual void credit_share(const database::worker_link& worker,
+        bool accepted, const work& share) NOEXCEPT = 0;
+
+    /// Record a block found by the worker, once the block is archived.
+    virtual void found_block(const database::worker_link& worker,
+        const work& block) NOEXCEPT = 0;
 
     /// Deregister rigs, their extranonces released.
     virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT = 0;

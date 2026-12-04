@@ -232,9 +232,26 @@ void session::authorize_worker(const database::rig_link& rig,
     node_.authorize_worker(rig, name, kind, address, std::move(handler));
 }
 
+void session::credit_share(const database::worker_link& worker,
+    bool accepted, const mining_pool::work& share) NOEXCEPT
+{
+    node_.credit_share(worker, accepted, share);
+}
+
+void session::found_block(const database::worker_link& worker,
+    const mining_pool::work& block) NOEXCEPT
+{
+    node_.found_block(worker, block);
+}
+
 void session::deregister_rigs(const database::rig_links& rigs) NOEXCEPT
 {
     node_.deregister_rigs(rigs);
+}
+
+database::rig_link session::rig_frontier() const NOEXCEPT
+{
+    return node_.rig_frontier();
 }
 
 void session::estimate(size_t target, estimate_mode mode,

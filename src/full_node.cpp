@@ -299,6 +299,18 @@ void full_node::authorize_worker(const database::rig_link& rig,
         std::move(handler));
 }
 
+void full_node::credit_share(const database::worker_link& worker,
+    bool accepted, const work& share) NOEXCEPT
+{
+    chaser_template_.credit_share(worker, accepted, share);
+}
+
+void full_node::found_block(const database::worker_link& worker,
+    const work& block) NOEXCEPT
+{
+    chaser_template_.found_block(worker, block);
+}
+
 void full_node::deregister_rigs(const database::rig_links& rigs) NOEXCEPT
 {
     chaser_template_.deregister_rigs(rigs);

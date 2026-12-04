@@ -63,6 +63,15 @@ public:
         const system::hash_digest& address,
         mining_pool::worker_handler&& handler) NOEXCEPT;
 
+    /// Credit an accepted share to the worker, or count one rejected
+    /// against its rig.
+    virtual void credit_share(const database::worker_link& worker,
+        bool accepted, const mining_pool::work& share) NOEXCEPT;
+
+    /// Record a block found by the worker, once the block is archived.
+    virtual void found_block(const database::worker_link& worker,
+        const mining_pool::work& block) NOEXCEPT;
+
     /// Deregister rigs, their extranonces released.
     virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
 
@@ -82,6 +91,10 @@ protected:
         const std::string& name, mining_pool::address_kind kind,
         const system::hash_digest& address,
         const mining_pool::worker_handler& handler) NOEXCEPT;
+    virtual void do_credit_share(const database::worker_link& worker,
+        bool accepted, const mining_pool::work& share) NOEXCEPT;
+    virtual void do_found_block(const database::worker_link& worker,
+        const mining_pool::work& block) NOEXCEPT;
     virtual void do_deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
 
     /// The chain has moved, so the template held is not of its top.
@@ -103,6 +116,8 @@ private:
     void complete(const code& ec) NOEXCEPT;
     void start_timer() NOEXCEPT;
     void handle_timer(const code& ec) NOEXCEPT;
+    void set_share(const database::worker_link& worker,
+        const mining_pool::work& work, bool block) NOEXCEPT;
     void deregister_rig(const database::rig_link& link) NOEXCEPT;
     void set_frontier() NOEXCEPT;
 

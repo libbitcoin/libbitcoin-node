@@ -236,6 +236,29 @@ struct chaser_template_setup_fixture
         held();
     }
 
+    // Credit a share to the worker, returning once the pool has done so.
+    void credit(const database::worker_link& worker, bool accepted,
+        const node::mining_pool::work& share={})
+    {
+        node_.credit_share(worker, accepted, share);
+        held();
+    }
+
+    // Record a block found by the worker, returning once the pool has.
+    void found(const database::worker_link& worker,
+        const node::mining_pool::work& block={})
+    {
+        node_.found_block(worker, block);
+        held();
+    }
+
+    database::table::share::record share(const database::share_link& link)
+    {
+        database::table::share::record out{};
+        query_.rig.get_share(out, link);
+        return out;
+    }
+
     database::table::rig::record rig(const database::rig_link& link)
     {
         database::table::rig::record out{};
@@ -572,6 +595,89 @@ BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__twice__once)
     const auto second = std::get<1>(enroll());
     BC_REQUIRE_EQUAL(first.value, link.value);
     BC_REQUIRE_EQUAL(second.value, 1u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_template__held__parent_is_link_of_previous)
+{
+    const auto first = held();
+    BC_REQUIRE(!first->parent.is_terminal());
+    BC_REQUIRE_EQUAL(first->parent.value, query_.to_header(first->previous).value);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__credit_share__accepted__share_row_of_worker)
+{
+    const auto link = std::get<1>(enroll());
+    const auto first = authorize(link).second;
+    credit(first, true, { 0x1d00ffff, 3, false, true });
+    const auto head = query_.rig.to_share(first);
+    const auto row = share(head);
+    BC_REQUIRE(!head.is_terminal());
+    BC_REQUIRE_EQUAL(row.worker_fk, first.value);
+    BC_REQUIRE_EQUAL(row.target, 0x1d00ffffu);
+    BC_REQUIRE_EQUAL(row.header_fk, 3u);
+    BC_REQUIRE_EQUAL(row.outcome_, database::table::share::pool_paid);
+    BC_REQUIRE_NE(row.time, 0u);
+    BC_REQUIRE_EQUAL(query_.rig.get_rejected(link), 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__credit_share__miner_built__outcome_bit)
+{
+    const auto first = authorize(std::get<1>(enroll())).second;
+    credit(first, true, { 1, 0, true, false });
+    BC_REQUIRE_EQUAL(share(query_.rig.to_share(first)).outcome_, database::table::share::miner_built);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__credit_share__two__chain_newest_first)
+{
+    const auto first = authorize(std::get<1>(enroll())).second;
+    credit(first, true, { 1, 0, false, false });
+    credit(first, true, { 2, 0, false, false });
+    const auto links = query_.rig.to_shares(first);
+    BC_REQUIRE_EQUAL(links.size(), 2u);
+    BC_REQUIRE_EQUAL(share(links.front()).target, 2u);
+    BC_REQUIRE_EQUAL(share(links.back()).target, 1u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__credit_share__rejected__counted_against_rig_without_row)
+{
+    const auto link = std::get<1>(enroll());
+    const auto first = authorize(link).second;
+    credit(first, false);
+    credit(first, false);
+    BC_REQUIRE_EQUAL(query_.rig.get_rejected(link), 2u);
+    BC_REQUIRE(query_.rig.to_share(first).is_terminal());
+    BC_REQUIRE_EQUAL(query_.share_records(), 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__credit_share__stopped__no_row)
+{
+    const auto first = authorize(std::get<1>(enroll())).second;
+    node_.close();
+    node_.credit_share(first, true, {});
+    BC_REQUIRE(query_.rig.to_share(first).is_terminal());
+}
+
+BC_AUTO_TEST_CASE(chaser_template__found_block__after_share__second_row_with_block_bit)
+{
+    const auto first = authorize(std::get<1>(enroll())).second;
+    credit(first, true, { 1, 2, false, false });
+    found(first, { 3, 4, false, true });
+    const auto links = query_.rig.to_shares(first);
+    const auto row = share(links.front());
+    BC_REQUIRE_EQUAL(links.size(), 2u);
+    BC_REQUIRE_EQUAL(row.target, 3u);
+    BC_REQUIRE_EQUAL(row.header_fk, 4u);
+    BC_REQUIRE_EQUAL(row.outcome_, database::table::share::block | database::table::share::pool_paid);
+    BC_REQUIRE_EQUAL(share(links.back()).outcome_, 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__credited_worker__rows_kept)
+{
+    const auto link = std::get<1>(enroll());
+    const auto first = authorize(link).second;
+    credit(first, true);
+    drop({ link.value });
+    BC_REQUIRE_EQUAL(std::get<1>(enroll()).value, 1u);
 }
 
 BC_AUTO_TEST_CASE(chaser_template__rig_frontier__rigs__lowest_active)

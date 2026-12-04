@@ -137,6 +137,15 @@ public:
         const system::hash_digest& address,
         worker_handler&& handler) NOEXCEPT override;
 
+    /// Credit an accepted share to the worker, or count one rejected
+    /// against its rig.
+    void credit_share(const database::worker_link& worker, bool accepted,
+        const work& share) NOEXCEPT override;
+
+    /// Record a block found by the worker, once the block is archived.
+    void found_block(const database::worker_link& worker,
+        const work& block) NOEXCEPT override;
+
     /// Deregister rigs, their extranonces released.
     void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
 

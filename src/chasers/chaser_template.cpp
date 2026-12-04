@@ -322,6 +322,82 @@ void chaser_template::do_authorize_worker(const database::rig_link& rig,
     handler(error::success, link);
 }
 
+void chaser_template::credit_share(const database::worker_link& worker,
+    bool accepted, const mining_pool::work& share) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_credit_share, worker, accepted, share);
+}
+
+// A rejected share is counted against the rig of the worker, without a row.
+void chaser_template::do_credit_share(const database::worker_link& worker,
+    bool accepted, const mining_pool::work& share) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    using record = database::table::worker::record;
+
+    if (closed())
+        return;
+
+    if (accepted)
+    {
+        set_share(worker, share, false);
+        return;
+    }
+
+    record row{};
+    auto& query = archive();
+    if (!query.rig.get_worker(row, worker) ||
+        !query.rig.set_rejected(row.rig_fk))
+        fault(database::error::integrity);
+}
+
+void chaser_template::found_block(const database::worker_link& worker,
+    const mining_pool::work& block) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_found_block, worker, block);
+}
+
+void chaser_template::do_found_block(const database::worker_link& worker,
+    const mining_pool::work& block) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+        return;
+
+    set_share(worker, block, true);
+}
+
+// private
+void chaser_template::set_share(const database::worker_link& worker,
+    const mining_pool::work& work, bool block) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    using share = database::table::share;
+
+    share::record row{};
+    row.target = work.target;
+    row.time = unix_time();
+    row.header_fk = work.header.value;
+
+    if (block)
+        row.outcome_ = bit_or<uint8_t>(row.outcome_, share::block);
+
+    if (work.miner_built)
+        row.outcome_ = bit_or<uint8_t>(row.outcome_, share::miner_built);
+
+    if (work.pool_paid)
+        row.outcome_ = bit_or<uint8_t>(row.outcome_, share::pool_paid);
+
+    if (archive().rig.set_share(worker, row).is_terminal())
+        fault(database::error::integrity);
+}
+
 void chaser_template::deregister_rigs(
     const database::rig_links& rigs) NOEXCEPT
 {
@@ -470,6 +546,7 @@ void chaser_template::replace(const chain::context& context,
     held_ = to_shared<block_template>(block_template
     {
         previous,
+        archive().to_header(previous),
         context,
         sequence,
         built.fees,

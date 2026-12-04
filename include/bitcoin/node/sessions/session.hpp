@@ -166,8 +166,20 @@ public:
         const system::hash_digest& address,
         mining_pool::worker_handler&& handler) NOEXCEPT;
 
+    /// Credit an accepted share to the worker, or count one rejected
+    /// against its rig.
+    virtual void credit_share(const database::worker_link& worker,
+        bool accepted, const mining_pool::work& share) NOEXCEPT;
+
+    /// Record a block found by the worker, once the block is archived.
+    virtual void found_block(const database::worker_link& worker,
+        const mining_pool::work& block) NOEXCEPT;
+
     /// Deregister rigs, their extranonces released.
     virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
+
+    /// Lowest active rig, the count of rigs if none (thread safe).
+    virtual database::rig_link rig_frontier() const NOEXCEPT;
 
     /// Lowest rate (per virtual kilobyte) confirmed by the target block.
     void estimate(size_t target, estimate_mode mode,
