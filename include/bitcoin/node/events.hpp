@@ -91,6 +91,9 @@ enum events : uint8_t
     channel_opened,         // peer channel opened (diagnostics target)
     channel_closed,         // peer channel closed (closure reason)
 
+    /// Pool timespans (continued).
+    pool_compaction_usecs,  // pool compaction timespan in microseconds.
+
     unknown
 };
 
