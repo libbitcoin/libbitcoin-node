@@ -182,10 +182,10 @@ void chaser_transaction::do_compact() NOEXCEPT
         context_.top != query.to_top_confirmed())
         return;
 
-    bool deferred{};
+    bool compacted{};
     database::pool_links kept{};
     const auto start = now();
-    const auto ec = query.pool.compact(deferred, kept,
+    const auto ec = query.pool.compact(compacted, kept,
         [](auto, auto) NOEXCEPT {});
 
     if (ec == database::error::not_coalesced)
@@ -197,7 +197,7 @@ void chaser_transaction::do_compact() NOEXCEPT
         return;
     }
 
-    if (kept.empty())
+    if (!compacted)
         return;
 
     fire_span(events::pool_compaction_usecs, start);

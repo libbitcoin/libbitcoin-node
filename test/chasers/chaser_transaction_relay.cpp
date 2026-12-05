@@ -312,4 +312,26 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__compact__unheld_child_renumbered__swept
     BC_REQUIRE_EQUAL(query_.pool_records(), 1u);
 }
 
+// A compaction that keeps no row clears every mark.
+BC_FIXTURE_TEST_CASE(chaser_transaction__compact__all_dropped__marks_cleared, chaser_transaction_compacting_setup_fixture)
+{
+    const auto confirmed = spend(parent_value - 1'000);
+    const auto fresh = spend(confirmed->hash(false), parent_value - 2'000);
+    const relayed expected{ { fresh->hash(false), 0b01 } };
+    const auto slot = reserve_relaying();
+    node_.set_relay_rate(slot, 100'000);
+    BC_REQUIRE_EQUAL(submit(package({ confirmed })).first, node::error::success);
+    node_.set_relayed(slot, { query_.to_tx(confirmed->hash(false)) });
+    BC_REQUIRE(!confirm(confirmed).is_terminal());
+    BC_REQUIRE(bumped(3));
+    BC_REQUIRE_EQUAL(submit(package({ fresh })).first, node::error::success);
+    BC_REQUIRE_EQUAL(query_.pool_records(), 1u);
+    BC_REQUIRE_EQUAL(query_.pool.to_pool_row(query_.to_tx(fresh->hash(false))).value, 0u);
+
+    const auto events = record();
+    node_.set_relay_rate(slot, 10'000);
+    BC_REQUIRE(!get_confirmable_txs().first);
+    BC_REQUIRE(recorded(events) == expected);
+}
+
 BC_AUTO_TEST_SUITE_END()
