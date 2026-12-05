@@ -811,4 +811,24 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__geometric_after_block__arriva
     BC_REQUIRE_EQUAL(rate, 16'394u);
 }
 
+BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__economical_after_compaction__arrivals_held, chaser_transaction_single_compacting_setup_fixture)
+{
+    const auto first = spend(parent_value - 1'000);
+    const auto second = spend(first->hash(false), parent_value - 3'000);
+    const auto third = spend(second->hash(false), parent_value - 5'000);
+    const auto result = submit(package({ first, second, third }));
+    const auto confirmed = !confirm(first).is_terminal();
+    const auto current = bumped(3);
+    const auto basic = estimate(1, node::estimate_mode::basic);
+    const auto economical = estimate(1, node::estimate_mode::economical);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE(confirmed);
+    BC_REQUIRE(current);
+    BC_REQUIRE_EQUAL(query_.pool_records(), 2u);
+    BC_REQUIRE_EQUAL(basic.first, node::error::success);
+    BC_REQUIRE_EQUAL(basic.second, 0u);
+    BC_REQUIRE_EQUAL(economical.first, node::error::success);
+    BC_REQUIRE_EQUAL(economical.second, 32'787u);
+}
+
 BC_AUTO_TEST_SUITE_END()

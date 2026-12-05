@@ -98,7 +98,7 @@ void chaser_transaction::do_bump() NOEXCEPT
 
             // Rows that arrived while the pool was closed are not in it.
             if (!opened)
-                context_.floor = std::max(context_.floor, context_.pool.height);
+                estimate_.arrivals.clear();
 
             // Make sweeps deferred to block.
             relay_.swept = {};
@@ -171,8 +171,8 @@ bool chaser_transaction::is_sufficient(
         database::context::from(ctx));
 }
 
-// Rows are of pool top, so a pass waits for it to be confirmed top. Dropped
-// rows take their arrivals, and rebuilt cells their causes of insufficiency.
+// Rows are of pool top, so a pass waits for it to be confirmed top. Rebuilt
+// cells take their causes of insufficiency.
 void chaser_transaction::do_compact() NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -207,12 +207,27 @@ void chaser_transaction::do_compact() NOEXCEPT
             marks.at(row) = relay_.marks.at(kept.at(row));
 
     relay_.marks = std::move(marks);
-    estimate_ = {};
-    context_.floor = std::max(context_.floor, context_.pool.height);
+    estimate_.estimating = false;
     context_.due = true;
     fire(events::pool_rows, query.pool_records());
     if (!sweep())
         fault(error::transaction11);
+}
+
+// Arrivals are held newest first, to the widest window that reads them.
+bool chaser_transaction::arrive() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    query::pool_arrivals closed{};
+    if (!archive().pool.get_pool_arrivals(closed, context_.pool.height, one))
+        return false;
+
+    auto& arrivals = estimate_.arrivals;
+    arrivals.insert(arrivals.begin(), std::move(closed.front()));
+    if (arrivals.size() > conservative_estimate_window)
+        arrivals.pop_back();
+
+    return true;
 }
 
 // Sweep remains due while it leaves any row unsatisfied, so row is restored

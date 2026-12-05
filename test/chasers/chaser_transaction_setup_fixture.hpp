@@ -1174,6 +1174,22 @@ struct chaser_transaction_single_setup_fixture
     }
 };
 
+struct chaser_transaction_single_compacting_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_single_compacting_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+            config.node.pool.coinbase_weight = 3'999'348;
+            config.node.pool.estimate_room = 1;
+            config.database.compact_ratio = 10;
+        })
+    {
+    }
+};
+
 // Block holds one test tx, estimate requires room for two.
 struct chaser_transaction_room_setup_fixture
   : chaser_transaction_setup_fixture
