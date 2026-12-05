@@ -113,6 +113,7 @@ struct chaser_template_setup_fixture
     using built = std::tuple<code, size_t, database::tx_links>;
     using registered = std::tuple<code, database::rig_link, data_chunk>;
     using authorized = std::pair<code, database::worker_link>;
+    using tallies = std::pair<code, node::mining_pool::tally>;
     using pool_event = std::pair<uint8_t, uint64_t>;
     using pool_events = std::vector<pool_event>;
 
@@ -252,6 +253,19 @@ struct chaser_template_setup_fixture
     {
         node_.found_block(worker, block);
         held();
+    }
+
+    // The totals of the pool.
+    tallies tallied()
+    {
+        std::promise<tallies> promise{};
+        node_.get_tally([&](const code& ec,
+            const node::mining_pool::tally& value) NOEXCEPT
+        {
+            promise.set_value({ ec, value });
+        });
+
+        return promise.get_future().get();
     }
 
     // Record the pool events fired until heard.
@@ -844,6 +858,77 @@ BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__twice__rig_deregistered_once
     drop({ link.value });
     const auto fired = heard();
     BC_REQUIRE((fired == pool_events{ { events::rig_deregistered, link.value } }));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_tally__no_rigs__zero)
+{
+    const auto [ec, tally] = tallied();
+    BC_REQUIRE(!ec);
+    BC_REQUIRE_EQUAL(tally.rigs, 0u);
+    BC_REQUIRE_EQUAL(tally.accepted, 0u);
+    BC_REQUIRE_EQUAL(tally.rejected, 0u);
+    BC_REQUIRE_EQUAL(tally.blocks, 0u);
+    BC_REQUIRE(tally.work == 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_tally__registered_and_deregistered__registered_rigs)
+{
+    const auto first = std::get<1>(enroll());
+    enroll();
+    enroll();
+    drop({ first.value });
+    BC_REQUIRE_EQUAL(tallied().second.rigs, 2u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_tally__accepted_shares__count_and_work_of_targets)
+{
+    const auto first = authorize(std::get<1>(enroll())).second;
+    credit(first, true, { 0x1d00ffff, 0, false, false });
+    credit(first, true, { 0x1c00ffff, 0, false, false });
+    const auto tally = tallied().second;
+    BC_REQUIRE_EQUAL(tally.accepted, 2u);
+    BC_REQUIRE(tally.work == chain::header::proof(0x1d00ffff) + chain::header::proof(0x1c00ffff));
+    BC_REQUIRE_EQUAL(tally.rejected, 0u);
+    BC_REQUIRE_EQUAL(tally.blocks, 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_tally__rejected_shares__counted_without_work)
+{
+    const auto first = authorize(std::get<1>(enroll())).second;
+    credit(first, false, { 0x1d00ffff, 0, false, false });
+    credit(first, false, { 0x1d00ffff, 0, false, false });
+    const auto tally = tallied().second;
+    BC_REQUIRE_EQUAL(tally.rejected, 2u);
+    BC_REQUIRE_EQUAL(tally.accepted, 0u);
+    BC_REQUIRE(tally.work == 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_tally__found_block__block_counted_apart_from_shares)
+{
+    const auto first = authorize(std::get<1>(enroll())).second;
+    credit(first, true, { 0x1d00ffff, 0, false, false });
+    found(first, { 0x1d00ffff, 1, false, false });
+    const auto tally = tallied().second;
+    BC_REQUIRE_EQUAL(tally.blocks, 1u);
+    BC_REQUIRE_EQUAL(tally.accepted, 1u);
+    BC_REQUIRE(tally.work == chain::header::proof(0x1d00ffff));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_tally__deregistered_rig__totals_kept)
+{
+    const auto link = std::get<1>(enroll());
+    const auto first = authorize(link).second;
+    credit(first, true, { 0x1d00ffff, 0, false, false });
+    drop({ link.value });
+    const auto tally = tallied().second;
+    BC_REQUIRE_EQUAL(tally.rigs, 0u);
+    BC_REQUIRE_EQUAL(tally.accepted, 1u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_tally__stopped__service_stopped)
+{
+    node_.close();
+    BC_REQUIRE_EQUAL(tallied().first, network::error::service_stopped);
 }
 
 BC_AUTO_TEST_SUITE_END()

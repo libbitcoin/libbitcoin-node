@@ -178,6 +178,9 @@ public:
     /// Deregister rigs, their extranonces released.
     virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
 
+    /// The totals of the pool.
+    virtual void get_tally(mining_pool::tally_handler&& handler) NOEXCEPT;
+
     /// Lowest active rig, the count of rigs if none (thread safe).
     virtual database::rig_link rig_frontier() const NOEXCEPT;
 

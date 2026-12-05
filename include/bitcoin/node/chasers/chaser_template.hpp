@@ -75,6 +75,9 @@ public:
     /// Deregister rigs, their extranonces released.
     virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
 
+    /// The totals of the pool.
+    virtual void get_tally(mining_pool::tally_handler&& handler) NOEXCEPT;
+
     /// Lowest active rig, the count of rigs if none (thread safe).
     virtual database::rig_link rig_frontier() const NOEXCEPT;
 
@@ -96,6 +99,8 @@ protected:
     virtual void do_found_block(const database::worker_link& worker,
         const mining_pool::work& block) NOEXCEPT;
     virtual void do_deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
+    virtual void do_get_tally(
+        const mining_pool::tally_handler& handler) NOEXCEPT;
 
     /// The chain has moved, so the template held is not of its top.
     virtual void do_moved(bool settled) NOEXCEPT;
@@ -140,6 +145,7 @@ private:
     std::set<database::rig_link::integer> rigs_{};
     database::rig_links free_rigs_{};
     database::worker_links free_workers_{};
+    mining_pool::tally tally_{};
 };
 
 } // namespace node

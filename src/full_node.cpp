@@ -316,6 +316,11 @@ void full_node::deregister_rigs(const database::rig_links& rigs) NOEXCEPT
     chaser_template_.deregister_rigs(rigs);
 }
 
+void full_node::get_tally(tally_handler&& handler) NOEXCEPT
+{
+    chaser_template_.get_tally(std::move(handler));
+}
+
 database::rig_link full_node::rig_frontier() const NOEXCEPT
 {
     return chaser_template_.rig_frontier();
@@ -611,6 +616,12 @@ const node::settings& full_node::node_settings() const NOEXCEPT
 const chaser_metrics& full_node::metrics() const NOEXCEPT
 {
     return chaser_metrics_;
+}
+
+void full_node::get_measures(
+    chaser_metrics::measures_handler&& handler) NOEXCEPT
+{
+    chaser_metrics_.get_measures(std::move(handler));
 }
 
 bool full_node::is_current_chain(bool confirmed) const NOEXCEPT

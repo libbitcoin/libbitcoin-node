@@ -92,6 +92,26 @@ public:
 
     /// Deregister rigs, their extranonces released.
     virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT = 0;
+
+    /// The totals of the pool since its start.
+    struct tally
+    {
+        /// The registered rigs.
+        size_t rigs{};
+
+        /// The shares accepted and rejected, and the blocks found.
+        uint64_t accepted{};
+        uint64_t rejected{};
+        uint64_t blocks{};
+
+        /// The work (expected hashes) of the accepted shares.
+        uint256_t work{};
+    };
+
+    typedef std::function<void(const code&, const tally&)> tally_handler;
+
+    /// The totals of the pool.
+    virtual void get_tally(tally_handler&& handler) NOEXCEPT = 0;
 };
 
 } // namespace node

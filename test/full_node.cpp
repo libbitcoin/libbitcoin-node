@@ -97,6 +97,20 @@ struct full_node_setup_fixture
         closed_ = true;
     }
 
+    /// The code and inbound peers of the measures last collected.
+    std::pair<code, size_t> measured()
+    {
+        std::promise<std::pair<code, size_t>> promise{};
+        node_.get_measures([&](const code& ec,
+            const chaser_metrics::peers& peers,
+            const chaser_metrics::totals&) NOEXCEPT
+        {
+            promise.set_value({ ec, peers.inbound });
+        });
+
+        return promise.get_future().get();
+    }
+
     /// Future code of the next notification of the event.
     std::future<code> subscribe(chase event)
     {
@@ -540,6 +554,23 @@ BC_AUTO_TEST_CASE(full_node__is_recent__genesis__false)
 {
     BC_REQUIRE(initialize());
     BC_REQUIRE(!node_.is_recent());
+}
+
+BC_AUTO_TEST_CASE(full_node__get_measures__started_without_peers__success_no_peers)
+{
+    BC_REQUIRE(initialize());
+    BC_REQUIRE(!start());
+    const auto [ec, inbound] = measured();
+    BC_REQUIRE(!ec);
+    BC_REQUIRE_EQUAL(inbound, 0u);
+}
+
+BC_AUTO_TEST_CASE(full_node__get_measures__closed__service_stopped)
+{
+    BC_REQUIRE(initialize());
+    BC_REQUIRE(!start());
+    close();
+    BC_REQUIRE_EQUAL(measured().first, network::error::service_stopped);
 }
 
 BC_AUTO_TEST_SUITE_END()

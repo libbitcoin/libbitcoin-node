@@ -19,7 +19,6 @@
 #ifndef LIBBITCOIN_NODE_CHASERS_CHASER_METRICS_HPP
 #define LIBBITCOIN_NODE_CHASERS_CHASER_METRICS_HPP
 
-#include <shared_mutex>
 #include <bitcoin/node/chasers/chaser.hpp>
 #include <bitcoin/node/define.hpp>
 #include <bitcoin/node/types/types.hpp>
@@ -71,12 +70,14 @@ public:
     code start() NOEXCEPT override;
     void stopping(const code& ec) NOEXCEPT override;
 
+    typedef std::function<void(const code&, const peers&,
+        const totals&)> measures_handler;
+
     /// Accumulated event measures (thread safe).
     const meters::ptr& get_meters() const NOEXCEPT;
 
-    /// Copies of the last collected measures (thread safe).
-    peers get_peers() const NOEXCEPT;
-    totals get_totals() const NOEXCEPT;
+    /// The measures last collected.
+    void get_measures(measures_handler&& handler) NOEXCEPT;
 
 private:
     using rows_ptr = network::diagnostics::rows_ptr;
@@ -87,6 +88,7 @@ private:
 
     void do_start() NOEXCEPT;
     void do_stopping(const code& ec) NOEXCEPT;
+    void do_get_measures(const measures_handler& handler) NOEXCEPT;
     void handle_diagnostics(const code& ec) NOEXCEPT;
     void handle_row(network::diagnostics::row&& row,
         const rows_ptr& rows) NOEXCEPT;
@@ -107,11 +109,8 @@ private:
     network::logger::interest::ptr interest_{};
     network::deadline::ptr diagnostics_timer_{};
     network::deadline::ptr totals_timer_{};
-
-    // These are protected by mutex.
     peers peers_{};
     totals totals_{};
-    mutable std::shared_mutex mutex_{};
 };
 
 } // namespace node

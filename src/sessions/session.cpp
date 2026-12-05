@@ -249,6 +249,11 @@ void session::deregister_rigs(const database::rig_links& rigs) NOEXCEPT
     node_.deregister_rigs(rigs);
 }
 
+void session::get_tally(mining_pool::tally_handler&& handler) NOEXCEPT
+{
+    node_.get_tally(std::move(handler));
+}
+
 database::rig_link session::rig_frontier() const NOEXCEPT
 {
     return node_.rig_frontier();

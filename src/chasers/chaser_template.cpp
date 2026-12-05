@@ -357,6 +357,7 @@ void chaser_template::do_credit_share(const database::worker_link& worker,
         return;
     }
 
+    tally_.rejected = ceilinged_add(tally_.rejected, one);
     fire(events::share_rejected, row.rig_fk);
 }
 
@@ -409,7 +410,16 @@ void chaser_template::set_share(const database::worker_link& worker,
         return;
     }
 
-    fire(block ? events::block_found : events::share_accepted, link.value);
+    if (block)
+    {
+        tally_.blocks = ceilinged_add(tally_.blocks, one);
+        fire(events::block_found, link.value);
+        return;
+    }
+
+    tally_.accepted = ceilinged_add(tally_.accepted, one);
+    tally_.work += chain::header::proof(work.target);
+    fire(events::share_accepted, link.value);
 }
 
 void chaser_template::deregister_rigs(
@@ -458,6 +468,33 @@ void chaser_template::deregister_rig(const database::rig_link& link) NOEXCEPT
 
     free_rigs_.push_back(link.value);
     free_workers_.insert(free_workers_.end(), workers.begin(), workers.end());
+}
+
+void chaser_template::get_tally(
+    mining_pool::tally_handler&& handler) NOEXCEPT
+{
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    POST(do_get_tally, std::move(handler));
+}
+
+void chaser_template::do_get_tally(
+    const mining_pool::tally_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    auto out = tally_;
+    out.rigs = rigs_.size();
+    handler(error::success, out);
 }
 
 // private

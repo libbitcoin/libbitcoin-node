@@ -149,6 +149,9 @@ public:
     /// Deregister rigs, their extranonces released.
     void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
 
+    /// The totals of the pool.
+    void get_tally(tally_handler&& handler) NOEXCEPT override;
+
     /// Lowest active rig, the count of rigs if none (thread safe).
     virtual database::rig_link rig_frontier() const NOEXCEPT;
 
@@ -236,6 +239,10 @@ public:
 
     /// The node metrics collector.
     virtual const chaser_metrics& metrics() const NOEXCEPT;
+
+    /// The peer measures and network totals last collected.
+    virtual void get_measures(
+        chaser_metrics::measures_handler&& handler) NOEXCEPT;
 
     /// The candidate|confirmed chain is current.
     virtual bool is_current_chain(bool confirmed) const NOEXCEPT;
