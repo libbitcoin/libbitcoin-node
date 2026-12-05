@@ -200,10 +200,11 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_fees__relay_off_pooled_
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__no_receipts__zeros, chaser_transaction_pooling_setup_fixture)
 {
-    const auto [ec, worst, best] = get_unconfirmed_totals({});
+    const auto [ec, total, txs, confirmable] = get_unconfirmed_totals({});
     BC_REQUIRE_EQUAL(ec, database::error::success);
-    BC_REQUIRE_EQUAL(worst.funded_count, 0u);
-    BC_REQUIRE_EQUAL(best.funded_count, 0u);
+    BC_REQUIRE_EQUAL(total.funded_count, 0u);
+    BC_REQUIRE_EQUAL(txs, 0u);
+    BC_REQUIRE_EQUAL(confirmable, 0u);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__pooled_tx__its_value, chaser_transaction_pooling_setup_fixture)
@@ -211,19 +212,21 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__pooled_tx__its_
     const auto tx = spend(parent_value - 1'000);
     const auto result = submit(package({ tx }));
     const auto link = query_.to_tx(tx->hash(false));
-    const auto [ec, worst, best] = get_unconfirmed_totals({ { link.value, 42u, {} } });
+    const auto [ec, total, txs, confirmable] = get_unconfirmed_totals({ { link.value, 42u, {} } });
     BC_REQUIRE_EQUAL(result.first, node::error::success);
     BC_REQUIRE_EQUAL(ec, database::error::success);
-    BC_REQUIRE_EQUAL(worst.funded_value, 42u);
-    BC_REQUIRE_EQUAL(best.funded_value, 42u);
+    BC_REQUIRE_EQUAL(total.funded_value, 42u);
+    BC_REQUIRE_EQUAL(txs, 1u);
+    BC_REQUIRE_EQUAL(confirmable, 1u);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__tx_not_pooled__zeros, chaser_transaction_pooling_setup_fixture)
 {
-    const auto [ec, worst, best] = get_unconfirmed_totals({ { 0u, 42u, {} } });
+    const auto [ec, total, txs, confirmable] = get_unconfirmed_totals({ { 0u, 42u, {} } });
     BC_REQUIRE_EQUAL(ec, database::error::success);
-    BC_REQUIRE_EQUAL(worst.funded_count, 0u);
-    BC_REQUIRE_EQUAL(best.funded_count, 0u);
+    BC_REQUIRE_EQUAL(total.funded_count, 0u);
+    BC_REQUIRE_EQUAL(txs, 0u);
+    BC_REQUIRE_EQUAL(confirmable, 0u);
 }
 
 // get_pool_states
@@ -246,6 +249,224 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_pool_states__pooled_tx__confirmable
     BC_REQUIRE_EQUAL(states.size(), 1u);
     BC_REQUIRE(states.at(link.value).state == database::tx_state::confirmable);
     BC_REQUIRE_EQUAL(states.at(link.value).fee, 1'000u);
+}
+
+// conflicts
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_txs__rivals_with_conflicts__both, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto [ec, links] = get_confirmable_txs(true);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(links.size(), 2u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_txs__rivals_without_conflicts__higher_fee, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, links] = get_confirmable_txs(false);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(links, database::tx_links{ second_link.value });
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_fees__rivals_without_conflicts__higher_fee, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto [ec, rates] = get_confirmable_fees(false);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(rates.size(), 1u);
+    BC_REQUIRE_EQUAL(rates.front().fee, 1u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_times__rivals_without_conflicts__higher_fee, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, times] = get_confirmable_times(false);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(times.size(), 1u);
+    BC_REQUIRE_EQUAL(times.front().tx, second_link.value);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_entries__rivals_without_conflicts__higher_fee, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, entries] = get_confirmable_entries(false);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(entries.size(), 1u);
+    BC_REQUIRE_EQUAL(entries.front().tx, second_link.value);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_pool_states__rivals_without_conflicts__lower_fee_unconfirmable, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto first_link = query_.to_tx(first->hash(false));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, states] = get_pool_states({ first_link.value, second_link.value }, false);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE(states.at(first_link.value).state == database::tx_state::unconfirmable);
+    BC_REQUIRE(states.at(second_link.value).state == database::tx_state::confirmable);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_pool_entries__rivals_without_conflicts__higher_fee_only, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto first_link = query_.to_tx(first->hash(false));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, entries] = get_pool_entries({ first_link.value, second_link.value }, false);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(entries.size(), 1u);
+    BC_REQUIRE_EQUAL(entries.front().tx, second_link.value);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__rivals_pessimistic__least, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto first_link = query_.to_tx(first->hash(false));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, total, txs, confirmable] = get_unconfirmed_totals({ { first_link.value, 5u, {} }, { second_link.value, 7u, {} } }, outcome::pessimistic);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(total.funded_value, 5u);
+    BC_REQUIRE_EQUAL(txs, 1u);
+    BC_REQUIRE_EQUAL(confirmable, 2u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__rivals_optimistic__greatest, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto first_link = query_.to_tx(first->hash(false));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, total, txs, confirmable] = get_unconfirmed_totals({ { first_link.value, 5u, {} }, { second_link.value, 7u, {} } }, outcome::optimistic);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(total.funded_value, 7u);
+    BC_REQUIRE_EQUAL(txs, 1u);
+    BC_REQUIRE_EQUAL(confirmable, 2u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__rivals_expected__higher_fee, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto first_link = query_.to_tx(first->hash(false));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, total, txs, confirmable] = get_unconfirmed_totals({ { first_link.value, 9u, {} }, { second_link.value, 7u, {} } }, outcome::expected);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(total.funded_value, 7u);
+    BC_REQUIRE_EQUAL(txs, 1u);
+    BC_REQUIRE_EQUAL(confirmable, 2u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_states__rivals_pessimistic__least_confirmable, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto first_link = query_.to_tx(first->hash(false));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, states] = get_unconfirmed_states({ first_link.value, second_link.value }, { { first_link.value, 5u, {} }, { second_link.value, 7u, {} } }, outcome::pessimistic);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE(states.at(first_link.value).state == database::tx_state::confirmable);
+    BC_REQUIRE(states.at(second_link.value).state == database::tx_state::unconfirmable);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_states__rivals_optimistic__greatest_confirmable, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto first_link = query_.to_tx(first->hash(false));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, states] = get_unconfirmed_states({ first_link.value, second_link.value }, { { first_link.value, 5u, {} }, { second_link.value, 7u, {} } }, outcome::optimistic);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE(states.at(first_link.value).state == database::tx_state::unconfirmable);
+    BC_REQUIRE(states.at(second_link.value).state == database::tx_state::confirmable);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_states__rivals_expected__higher_fee_confirmable, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto first_link = query_.to_tx(first->hash(false));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, states] = get_unconfirmed_states({ first_link.value, second_link.value }, { { first_link.value, 9u, {} }, { second_link.value, 7u, {} } }, outcome::expected);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE(states.at(first_link.value).state == database::tx_state::unconfirmable);
+    BC_REQUIRE(states.at(second_link.value).state == database::tx_state::confirmable);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_relatives__lower_fee_rival_without_conflicts__not_found, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto first_link = query_.to_tx(first->hash(false));
+    const auto [ec, links] = get_confirmable_relatives(first_link, true, false);
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::not_found);
+    BC_REQUIRE(links.empty());
 }
 
 // get_pool_entries
@@ -301,6 +522,28 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_entries__parent_and_chi
     BC_REQUIRE_EQUAL(entries.back().tx, query_.to_tx(second->hash(false)).value);
 }
 
+// get_confirmable_times
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_times__relay_disabled__pooling_disabled, chaser_transaction_setup_fixture)
+{
+    const auto [ec, times] = get_confirmable_times();
+    BC_REQUIRE_EQUAL(ec, node::error::pooling_disabled);
+    BC_REQUIRE(times.empty());
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_times__parent_and_child__pool_order, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(first->hash(false), parent_value);
+    const auto result = submit(package({ first, second }));
+    const auto [ec, times] = get_confirmable_times();
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(times.size(), 2u);
+    BC_REQUIRE_EQUAL(times.front().tx, query_.to_tx(first->hash(false)).value);
+    BC_REQUIRE_EQUAL(times.back().tx, query_.to_tx(second->hash(false)).value);
+}
+
 // get_confirmable_relatives
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_relatives__relay_disabled__pooling_disabled, chaser_transaction_setup_fixture)
@@ -326,6 +569,13 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_relatives__parent_and_c
     BC_REQUIRE_EQUAL(descendants.second, database::tx_links{ child.value });
 }
 
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_relatives__not_pooled__not_found, chaser_transaction_pooling_setup_fixture)
+{
+    const auto [ec, links] = get_confirmable_relatives(0, true);
+    BC_REQUIRE_EQUAL(ec, database::error::not_found);
+    BC_REQUIRE(links.empty());
+}
+
 // get_relative_entries
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_relative_entries__relay_disabled__pooling_disabled, chaser_transaction_setup_fixture)
@@ -348,6 +598,13 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_relative_entries__child_ancestors__
     BC_REQUIRE_EQUAL(entries.size(), 1u);
     BC_REQUIRE_EQUAL(entries.front().tx, parent.value);
     BC_REQUIRE_EQUAL(entries.front().children, database::tx_links{ child.value });
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_relative_entries__not_pooled__not_found, chaser_transaction_pooling_setup_fixture)
+{
+    const auto [ec, entries] = get_relative_entries(0, true);
+    BC_REQUIRE_EQUAL(ec, database::error::not_found);
+    BC_REQUIRE(entries.empty());
 }
 
 // estimate

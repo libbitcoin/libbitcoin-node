@@ -41,12 +41,8 @@ public:
 
         /// Properties.
         double minimum_fee_rate;
-        double cutoff_rate;
-        uint32_t maximum_outcomes;
-        uint32_t bytes_per_sigop;
         uint32_t coinbase_weight;
         uint32_t coinbase_sigops;
-        uint32_t maximum_chunk_depth;
         uint16_t estimate_cache_seconds;
         uint32_t estimate_room;
         uint16_t template_interval_seconds;
@@ -55,7 +51,6 @@ public:
 
         /// Helpers.
         virtual uint64_t minimum_fee_rate_() const NOEXCEPT;
-        virtual uint64_t cutoff_rate_() const NOEXCEPT;
         virtual network::steady_clock::duration estimate_cache() const NOEXCEPT;
         virtual network::steady_clock::duration template_interval() const NOEXCEPT;
         virtual network::processing_priority thread_priority_() const NOEXCEPT;

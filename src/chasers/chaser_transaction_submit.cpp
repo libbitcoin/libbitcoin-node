@@ -41,14 +41,13 @@ BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 // (K candidate, otherwise pooled wtxid).
 static std::string describe_limit(const node::query& query,
     const database::pool_graph& graph, size_t given,
-    const pool::algorithm::totals_t& limit, size_t maximum_outcomes) NOEXCEPT
+    const pool::algorithm::totals_t& limit) NOEXCEPT
 {
     using algorithm = pool::algorithm;
     using check = database::pool_limit::check;
     database::pool_limit over{};
-    if (const auto ec = query.pool.get_pool_limit(over, graph, given, limit,
-        maximum_outcomes))
-        return ec.message();
+    if (!query.pool.get_pool_limit(over, graph, given, limit))
+        return code{ database::error::integrity }.message();
 
     if (over.failed == check::none)
         return "no component over a limit";
@@ -443,8 +442,8 @@ code chaser_transaction::extend(bool& covered, submission& set,
     auto& query = archive();
     const auto& tx = *set.txs->at(index);
     const auto ctx = database::context::from(context_.pool);
-    if (const auto ec = query.pool.get_pool_candidate(set.graph, tx, ctx))
-        return fault(ec);
+    if (!query.pool.get_pool_candidate(set.graph, tx, ctx))
+        return fault(database::error::integrity);
 
     if (!set.running)
         set.first = index;
@@ -463,15 +462,13 @@ code chaser_transaction::extend(bool& covered, submission& set,
     const auto& settings = node_settings().pool;
     const auto start = now();
     const auto ec = query.pool.get_pool_coverage(covered, set.graph, set.given,
-        settings.minimum_fee_rate_(), settings.bytes_per_sigop, limit,
-        settings.maximum_outcomes);
+        settings.minimum_fee_rate_(), limit);
 
     report(pool_scan::coverage, start);
     if (ec == database::error::pool_limit)
     {
         LOGP("Pool limit [" << encode_hash(tx.get_hash(false)) << "] "
-            << describe_limit(query, set.graph, set.given, limit,
-                settings.maximum_outcomes));
+            << describe_limit(query, set.graph, set.given, limit));
         return ec;
     }
 
@@ -499,8 +496,8 @@ code chaser_transaction::restore(submission& set, size_t index) NOEXCEPT
             continue;
 
         const auto& tx = *set.txs->at(at);
-        if (const auto ec = query.pool.get_pool_candidate(set.graph, tx, ctx))
-            return fault(ec);
+        if (!query.pool.get_pool_candidate(set.graph, tx, ctx))
+            return fault(database::error::integrity);
 
         count(set, at);
         set.running = true;

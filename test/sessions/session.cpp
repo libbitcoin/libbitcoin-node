@@ -51,8 +51,10 @@ public:
     using node::protocol::get_confirmable_fees;
     using node::protocol::get_unconfirmed_totals;
     using node::protocol::get_pool_states;
+    using node::protocol::get_unconfirmed_states;
     using node::protocol::get_pool_entries;
     using node::protocol::get_confirmable_entries;
+    using node::protocol::get_confirmable_times;
     using node::protocol::get_confirmable_relatives;
     using node::protocol::get_relative_entries;
     using node::protocol::organize_submitted;
@@ -547,7 +549,7 @@ BC_AUTO_TEST_CASE(protocol__get_confirmable_txs__not_pooling__pooling_disabled)
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_confirmable_txs([&](const code& ec, const node::tx_links_cptr&) NOEXCEPT
+    protocol.get_confirmable_txs(true, [&](const code& ec, const node::tx_links_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });
@@ -559,7 +561,7 @@ BC_AUTO_TEST_CASE(protocol__get_confirmable_fees__not_pooling__pooling_disabled)
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_confirmable_fees([&](const code& ec, const node::fee_rates_cptr&) NOEXCEPT
+    protocol.get_confirmable_fees(true, [&](const code& ec, const node::fee_rates_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });
@@ -570,26 +572,41 @@ BC_AUTO_TEST_CASE(protocol__get_confirmable_fees__not_pooling__pooling_disabled)
 BC_AUTO_TEST_CASE(protocol__get_unconfirmed_totals__no_receipts__zero_totals)
 {
     std::promise<code> promise{};
-    database::address_totals worst{};
-    database::address_totals best{};
+    database::address_totals total{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_unconfirmed_totals(system::to_shared<database::pool_receipts>(), [&](const code& ec, const database::address_totals& lower, const database::address_totals& upper) NOEXCEPT
+    const auto receipts = system::to_shared<database::pool_receipts>();
+    const auto outcome = database::pool_outcome::pessimistic;
+    protocol.get_unconfirmed_totals(receipts, outcome, [&](const code& ec, const database::address_totals& totals, size_t, size_t) NOEXCEPT
     {
-        worst = lower;
-        best = upper;
+        total = totals;
         promise.set_value(ec);
     });
 
     BC_REQUIRE(!promise.get_future().get());
-    BC_REQUIRE_EQUAL(worst.funded_value, 0u);
-    BC_REQUIRE_EQUAL(best.funded_value, 0u);
+    BC_REQUIRE_EQUAL(total.funded_value, 0u);
 }
 
 BC_AUTO_TEST_CASE(protocol__get_pool_states__no_links__success)
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_pool_states(system::to_shared<database::tx_links>(), [&](const code& ec, const node::pool_states_cptr&) NOEXCEPT
+    const auto links = system::to_shared<database::tx_links>();
+    protocol.get_pool_states(links, true, [&](const code& ec, const node::pool_states_cptr&) NOEXCEPT
+    {
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE(!promise.get_future().get());
+}
+
+BC_AUTO_TEST_CASE(protocol__get_unconfirmed_states__no_links__success)
+{
+    std::promise<code> promise{};
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    const auto links = system::to_shared<database::tx_links>();
+    const auto receipts = system::to_shared<database::pool_receipts>();
+    const auto outcome = database::pool_outcome::expected;
+    protocol.get_unconfirmed_states(links, receipts, outcome, [&](const code& ec, const node::pool_states_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });
@@ -601,7 +618,8 @@ BC_AUTO_TEST_CASE(protocol__get_pool_entries__not_pooling__pooling_disabled)
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_pool_entries(system::to_shared<database::tx_links>(), [&](const code& ec, const node::pool_entries_cptr&) NOEXCEPT
+    const auto links = system::to_shared<database::tx_links>();
+    protocol.get_pool_entries(links, true, [&](const code& ec, const node::pool_entries_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });
@@ -613,7 +631,19 @@ BC_AUTO_TEST_CASE(protocol__get_confirmable_entries__not_pooling__pooling_disabl
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_confirmable_entries([&](const code& ec, const node::pool_entries_cptr&) NOEXCEPT
+    protocol.get_confirmable_entries(true, [&](const code& ec, const node::pool_entries_cptr&) NOEXCEPT
+    {
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE_EQUAL(promise.get_future().get(), error::pooling_disabled);
+}
+
+BC_AUTO_TEST_CASE(protocol__get_confirmable_times__not_pooling__pooling_disabled)
+{
+    std::promise<code> promise{};
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    protocol.get_confirmable_times(true, [&](const code& ec, const node::pool_times_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });
@@ -625,7 +655,8 @@ BC_AUTO_TEST_CASE(protocol__get_confirmable_relatives__not_pooling__pooling_disa
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_confirmable_relatives(0, true, [&](const code& ec, const node::tx_links_cptr&) NOEXCEPT
+    const auto links = system::to_shared<database::tx_links>();
+    protocol.get_confirmable_relatives(links, true, true, [&](const code& ec, const node::tx_links_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });
@@ -637,7 +668,8 @@ BC_AUTO_TEST_CASE(protocol__get_relative_entries__not_pooling__pooling_disabled)
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.get_relative_entries(0, true, [&](const code& ec, const node::pool_entries_cptr&) NOEXCEPT
+    const auto links = system::to_shared<database::tx_links>();
+    protocol.get_relative_entries(links, true, true, [&](const code& ec, const node::pool_entries_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });

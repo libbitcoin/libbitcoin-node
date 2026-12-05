@@ -224,50 +224,70 @@ void session::estimate(size_t target, estimate_mode mode,
     node_.estimate(target, mode, std::move(handler));
 }
 
-void session::get_confirmable_txs(confirmable_txs_handler&& handler) NOEXCEPT
+void session::get_confirmable_txs(bool conflicts,
+    confirmable_txs_handler&& handler) NOEXCEPT
 {
-    node_.get_confirmable_txs(std::move(handler));
+    node_.get_confirmable_txs(conflicts, std::move(handler));
 }
 
-void session::get_confirmable_fees(confirmable_fees_handler&& handler) NOEXCEPT
+void session::get_confirmable_fees(bool conflicts,
+    confirmable_fees_handler&& handler) NOEXCEPT
 {
-    node_.get_confirmable_fees(std::move(handler));
+    node_.get_confirmable_fees(conflicts, std::move(handler));
 }
 
 void session::get_unconfirmed_totals(const pool_receipts_cptr& receipts,
+    database::pool_outcome outcome,
     unconfirmed_totals_handler&& handler) NOEXCEPT
 {
-    node_.get_unconfirmed_totals(receipts, std::move(handler));
+    node_.get_unconfirmed_totals(receipts, outcome, std::move(handler));
 }
 
 void session::get_pool_states(const tx_links_cptr& links,
+    bool conflicts, pool_states_handler&& handler) NOEXCEPT
+{
+    node_.get_pool_states(links, conflicts, std::move(handler));
+}
+
+void session::get_unconfirmed_states(const tx_links_cptr& links,
+    const pool_receipts_cptr& receipts, database::pool_outcome outcome,
     pool_states_handler&& handler) NOEXCEPT
 {
-    node_.get_pool_states(links, std::move(handler));
+    node_.get_unconfirmed_states(links, receipts, outcome, std::move(handler));
 }
 
 void session::get_pool_entries(const tx_links_cptr& links,
+    bool conflicts, pool_entries_handler&& handler) NOEXCEPT
+{
+    node_.get_pool_entries(links, conflicts, std::move(handler));
+}
+
+void session::get_confirmable_entries(bool conflicts,
     pool_entries_handler&& handler) NOEXCEPT
 {
-    node_.get_pool_entries(links, std::move(handler));
+    node_.get_confirmable_entries(conflicts, std::move(handler));
 }
 
-void session::get_confirmable_entries(
+void session::get_confirmable_times(bool conflicts,
+    pool_times_handler&& handler) NOEXCEPT
+{
+    node_.get_confirmable_times(conflicts, std::move(handler));
+}
+
+void session::get_confirmable_relatives(const tx_links_cptr& links,
+    bool ancestors, bool conflicts,
+    confirmable_txs_handler&& handler) NOEXCEPT
+{
+    node_.get_confirmable_relatives(links, ancestors, conflicts,
+        std::move(handler));
+}
+
+void session::get_relative_entries(const tx_links_cptr& links,
+    bool ancestors, bool conflicts,
     pool_entries_handler&& handler) NOEXCEPT
 {
-    node_.get_confirmable_entries(std::move(handler));
-}
-
-void session::get_confirmable_relatives(const database::tx_link& link,
-    bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT
-{
-    node_.get_confirmable_relatives(link, ancestors, std::move(handler));
-}
-
-void session::get_relative_entries(const database::tx_link& link,
-    bool ancestors, pool_entries_handler&& handler) NOEXCEPT
-{
-    node_.get_relative_entries(link, ancestors, std::move(handler));
+    node_.get_relative_entries(links, ancestors, conflicts,
+        std::move(handler));
 }
 
 void session::performance(object_key key, uint64_t speed,

@@ -187,9 +187,10 @@ void chaser_transaction::do_sweep_relay() NOEXCEPT
 // private
 bool chaser_transaction::sweep_relay(size_t slot) NOEXCEPT
 {
+    constexpr auto conflicts = true;
     database::tx_links links{};
     const auto& query = archive();
-    if (query.pool.get_confirmable_txs(links))
+    if (!query.pool.get_confirmable_txs(links, conflicts))
         return false;
 
     const auto word = bit_right<uint64_t>(slot);
@@ -227,16 +228,16 @@ bool chaser_transaction::relay(const database::tx_links& links,
     BC_ASSERT(stranded());
     using algorithm = pool::algorithm;
     database::pooled_rows rows{};
-    if (archive().pool.get_pooled_ancestry(rows, links))
+    if (!archive().pool.get_pooled_ancestry(rows, links))
         return false;
 
     const auto limit = block_limit().weight;
-    const auto bytes_per_sigop = node_settings().pool.bytes_per_sigop;
+    const auto bytes_per_sigop = database_settings().bytes_per_sigop;
     std::array<uint64_t, relay_slots> fees{};
     std::array<uint64_t, relay_slots> weights{};
     for (const auto& row: rows)
     {
-        auto& mark = marks(row.row);
+        auto& mark = marks(row.link);
         if (origin < relay_slots)
             set_right_into(mark, origin);
 
@@ -263,7 +264,7 @@ bool chaser_transaction::relay(const database::tx_links& links,
 
     for (const auto& row: rows)
     {
-        auto& mark = marks(row.row);
+        auto& mark = marks(row.link);
         const auto word = bit_and(clears, bit_not(mark));
         if (is_zero(word))
             continue;

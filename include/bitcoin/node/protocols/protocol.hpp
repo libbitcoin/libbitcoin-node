@@ -109,34 +109,49 @@ protected:
         estimate_handler&& handler) NOEXCEPT;
 
     /// Tx links of the confirmable txs, in pool order.
-    void get_confirmable_txs(confirmable_txs_handler&& handler) NOEXCEPT;
+    void get_confirmable_txs(bool conflicts,
+        confirmable_txs_handler&& handler) NOEXCEPT;
 
     /// Fee rate tuples of the confirmable txs, in pool order.
-    void get_confirmable_fees(confirmable_fees_handler&& handler) NOEXCEPT;
+    void get_confirmable_fees(bool conflicts,
+        confirmable_fees_handler&& handler) NOEXCEPT;
 
-    /// Totals of receipts, in conflict outcomes of least and greatest value.
+    /// Totals of receipts by outcome, with count of its txs and count of
+    /// confirmable txs, among the receipts and their spenders.
     void get_unconfirmed_totals(const pool_receipts_cptr& receipts,
+        database::pool_outcome outcome,
         unconfirmed_totals_handler&& handler) NOEXCEPT;
 
     /// State and fee of each pooled tx of links, by link.
-    void get_pool_states(const tx_links_cptr& links,
+    void get_pool_states(const tx_links_cptr& links, bool conflicts,
+        pool_states_handler&& handler) NOEXCEPT;
+
+    /// As get_pool_states, by outcome of receipts.
+    void get_unconfirmed_states(const tx_links_cptr& links,
+        const pool_receipts_cptr& receipts, database::pool_outcome outcome,
         pool_states_handler&& handler) NOEXCEPT;
 
     /// Entry of each confirmable tx of links, in order.
-    void get_pool_entries(const tx_links_cptr& links,
+    void get_pool_entries(const tx_links_cptr& links, bool conflicts,
         pool_entries_handler&& handler) NOEXCEPT;
 
     /// Entries of the confirmable txs, in pool order.
-    void get_confirmable_entries(
+    void get_confirmable_entries(bool conflicts,
         pool_entries_handler&& handler) NOEXCEPT;
 
-    /// Tx links of the confirmable ancestors or descendants of tx.
-    void get_confirmable_relatives(const database::tx_link& link,
-        bool ancestors, confirmable_txs_handler&& handler) NOEXCEPT;
+    /// Tx links with times of the confirmable txs, in pool order.
+    void get_confirmable_times(bool conflicts,
+        pool_times_handler&& handler) NOEXCEPT;
 
-    /// Entries of the confirmable ancestors or descendants of tx.
-    void get_relative_entries(const database::tx_link& link,
-        bool ancestors, pool_entries_handler&& handler) NOEXCEPT;
+    /// Tx links of the confirmable relatives of the confirmable tx of links.
+    void get_confirmable_relatives(const tx_links_cptr& links,
+        bool ancestors, bool conflicts,
+        confirmable_txs_handler&& handler) NOEXCEPT;
+
+    /// Entries of the confirmable relatives of the confirmable tx of links.
+    void get_relative_entries(const tx_links_cptr& links,
+        bool ancestors, bool conflicts,
+        pool_entries_handler&& handler) NOEXCEPT;
 
     /// Suspensions.
     /// -----------------------------------------------------------------------

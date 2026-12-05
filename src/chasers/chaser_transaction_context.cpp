@@ -214,16 +214,10 @@ void chaser_transaction::start_revalidation() NOEXCEPT
     database::tx_links links{};
     database::tx_links unvalidated{};
     const auto ctx = database::context::from(context_.pool);
-    code ec{};
-    if (flagged)
-        ec = query.pool.get_pool_revalidation(links, ctx);
-
-    if (!ec)
-        ec = query.pool.get_pool_unvalidated(unvalidated);
-
-    if (ec)
+    if ((flagged && !query.pool.get_pool_revalidation(links, ctx)) ||
+        !query.pool.get_pool_unvalidated(unvalidated))
     {
-        fault(ec);
+        fault(database::error::integrity);
         return;
     }
 
