@@ -37,10 +37,25 @@ const hash_digest missing_hash{ 0x42 };
 constexpr auto deployed = chain::flags::bip68_rule | chain::flags::bip112_rule
     | chain::flags::bip113_rule;
 
+// The coinbase of block 1, which funds the parent.
+inline const chain::transaction& funding() NOEXCEPT
+{
+    const chain::input null{ chain::point{}, chain::script{}, max_uint32 };
+    static const chain::transaction instance
+    {
+        1u,
+        chain::inputs{ null },
+        chain::outputs{ { parent_value, chain::script{} } },
+        1u
+    };
+
+    return instance;
+}
+
 // A tx with an anyone-can-spend output.
 inline const chain::transaction& parent() NOEXCEPT
 {
-    const chain::point point{ one_hash, 0u };
+    const chain::point point{ funding().hash(false), 0u };
     const chain::operations ops{ { chain::opcode::push_positive_1 } };
     const chain::script spendable{ ops };
     static const chain::transaction instance
@@ -142,25 +157,18 @@ inline peer::inventory announcement(size_t count, uint8_t tag) NOEXCEPT
     return message;
 }
 
-// Block 1 of a coinbase and the parent.
+// Block 1 of the funding coinbase and the parent.
 inline const chain::block& parent_block() NOEXCEPT
 {
     const system::settings bitcoin{ chain::selection::mainnet };
     const auto& genesis = bitcoin.genesis_block.header();
-    const chain::input null{ chain::point{}, chain::script{}, max_uint32 };
-    const chain::output out{ 42u, chain::script{} };
-    const chain::transaction coinbase
-    {
-        1u, chain::inputs{ null }, chain::outputs{ out }, 1u
-    };
-
     const auto timestamp = add1(genesis.timestamp());
     const chain::header header
     {
         1u, genesis.hash(), null_hash, timestamp, genesis.bits(), 1u
     };
 
-    static const chain::block instance{ header, { coinbase, parent() } };
+    static const chain::block instance{ header, { funding(), parent() } };
     return instance;
 }
 
@@ -215,6 +223,40 @@ inline bool stored_child_header(node::query& query) NOEXCEPT
     const database::context context2{ deployed, 2, header1.timestamp() };
     return stored_parent(query) &&
         query.set(child_header(), context2, {}, false);
+}
+
+// A spend of the parent at a fee.
+inline const chain::transaction& paid() NOEXCEPT
+{
+    static const auto instance = spend(parent_value - 10'000);
+    return *instance;
+}
+
+// Block 2 of a coinbase and the paid spend.
+inline const chain::block& paid_block() NOEXCEPT
+{
+    const chain::input null{ chain::point{}, chain::script{}, max_uint32 };
+    const chain::transaction coinbase
+    {
+        1u,
+        chain::inputs{ null },
+        chain::outputs{ { 42u, chain::script{} } },
+        2u
+    };
+
+    static const chain::block instance{ child_header(), { coinbase, paid() } };
+    return instance;
+}
+
+// The parent confirmed in block 1 and the paid spend in block 2.
+inline bool stored_paid(node::query& query) NOEXCEPT
+{
+    const auto& block = paid_block();
+    const database::context context{ deployed, 2, 0 };
+    return stored_parent(query) &&
+        query.set(block, context, {}, false, true) &&
+        query.push_candidate(query.to_header(block.hash())) &&
+        query.push_confirmed(query.to_header(block.hash()), true);
 }
 
 // Block 1 of a coinbase and a spend of the parent.
@@ -1186,6 +1228,21 @@ struct chaser_transaction_single_compacting_setup_fixture
             config.node.pool.estimate_room = 1;
             config.database.compact_ratio = 10;
         })
+    {
+    }
+};
+
+struct chaser_transaction_paid_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_paid_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+            config.node.pool.coinbase_weight = 3'999'348;
+            config.node.pool.estimate_room = 1;
+        }, stored_paid)
     {
     }
 };

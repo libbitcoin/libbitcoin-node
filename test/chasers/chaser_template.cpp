@@ -24,10 +24,25 @@ using namespace system;
 
 static constexpr uint64_t parent_value = 100'000;
 
+// The coinbase of block 1, which funds the parent.
+static const chain::transaction& funding() NOEXCEPT
+{
+    const chain::input null{ chain::point{}, chain::script{}, max_uint32 };
+    static const chain::transaction instance
+    {
+        1u,
+        chain::inputs{ null },
+        chain::outputs{ { parent_value, chain::script{} } },
+        1u
+    };
+
+    return instance;
+}
+
 // A tx with an anyone-can-spend output.
 static const chain::transaction& parent() NOEXCEPT
 {
-    const chain::point point{ one_hash, 0u };
+    const chain::point point{ funding().hash(false), 0u };
     const chain::operations ops{ { chain::opcode::push_positive_1 } };
     const chain::script spendable{ ops };
     static const chain::transaction instance
@@ -67,25 +82,18 @@ static chain::transactions_cptr package(
     return std::make_shared<const chain::transaction_cptrs>(txs);
 }
 
-// Block 1 of a coinbase and the parent.
+// Block 1 of the funding coinbase and the parent.
 static const chain::block& parent_block() NOEXCEPT
 {
     const system::settings bitcoin{ chain::selection::mainnet };
     const auto& genesis = bitcoin.genesis_block.header();
-    const chain::input null{ chain::point{}, chain::script{}, max_uint32 };
-    const chain::output out{ 42u, chain::script{} };
-    const chain::transaction coinbase
-    {
-        1u, chain::inputs{ null }, chain::outputs{ out }, 1u
-    };
-
     const auto timestamp = add1(genesis.timestamp());
     const chain::header header
     {
         1u, genesis.hash(), null_hash, timestamp, genesis.bits(), 1u
     };
 
-    static const chain::block instance{ header, { coinbase, parent() } };
+    static const chain::block instance{ header, { funding(), parent() } };
     return instance;
 }
 

@@ -96,9 +96,14 @@ void chaser_transaction::do_bump() NOEXCEPT
             query.set_pooling();
             pooling_ = true;
 
-            // Rows that arrived while the pool was closed are not in it.
-            if (!opened)
-                estimate_.arrivals.clear();
+            // Rows that arrived while the pool was closed are not in it, so
+            // arrivals are seeded from the chain.
+            if (!opened && !query.pool.get_block_arrivals(estimate_.arrivals,
+                top, conservative_estimate_window))
+            {
+                fault(database::error::integrity);
+                return;
+            }
 
             // Make sweeps deferred to block.
             relay_.swept = {};
