@@ -80,6 +80,8 @@ constexpr std::array<std::string_view, add1(events::unknown)> names
     "channel_opened",
     "channel_closed",
 
+    "pool_compaction_usecs",
+
     "unknown"
 };
 

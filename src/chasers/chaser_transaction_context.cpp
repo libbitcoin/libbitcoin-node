@@ -184,6 +184,7 @@ void chaser_transaction::do_compact() NOEXCEPT
 
     bool deferred{};
     database::pool_links kept{};
+    const auto start = now();
     const auto ec = query.pool.compact(deferred, kept,
         [](auto, auto) NOEXCEPT {});
 
@@ -199,6 +200,7 @@ void chaser_transaction::do_compact() NOEXCEPT
     if (kept.empty())
         return;
 
+    fire_span(events::pool_compaction_usecs, start);
     row_marks marks(kept.size());
     for (size_t row{}; row < kept.size(); ++row)
         if (kept.at(row) < relay_.marks.size())
