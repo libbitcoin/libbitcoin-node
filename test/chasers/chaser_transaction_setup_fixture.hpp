@@ -170,6 +170,7 @@ inline bool stored_parent(node::query& query) NOEXCEPT
     const auto& block = parent_block();
     const database::context context{ deployed, 1, 0 };
     return query.set(block, context, {}, false, true) &&
+        query.push_candidate(query.to_header(block.hash())) &&
         query.push_confirmed(query.to_header(block.hash()), true);
 }
 
@@ -315,6 +316,7 @@ struct chaser_transaction_setup_fixture
             using deployment = chain::chain_state::deployment;
             constexpr auto always = deployment::always_active;
             config.bitcoin.bip9_bit0_deployment.start = always;
+            config.database.compact_ratio = max_uint16;
             if (configure)
                 configure(config);
         })
@@ -1036,6 +1038,20 @@ struct chaser_transaction_pooling_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
+        })
+    {
+    }
+};
+
+struct chaser_transaction_compacting_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_compacting_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+            config.database.compact_ratio = 10;
         })
     {
     }
