@@ -375,6 +375,9 @@ private:
 
     // Sweep the index by the pool context if due, false on store failure.
     bool sweep() NOEXCEPT;
+
+    // Compact the pool at its confirmed top, carrying relay marks.
+    void do_compact() NOEXCEPT;
     static uint64_t arriving(const query::pool_arrivals& arrivals,
         uint64_t rate, estimate_mode mode) NOEXCEPT;
 

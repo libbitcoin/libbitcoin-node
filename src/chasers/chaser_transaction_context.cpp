@@ -171,6 +171,48 @@ bool chaser_transaction::is_sufficient(
         database::context::from(ctx));
 }
 
+// Rows are of pool top, so a pass waits for it to be confirmed top. Dropped
+// rows take their arrivals, and rebuilt cells their causes of insufficiency.
+void chaser_transaction::do_compact() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    auto& query = archive();
+    if (closed() || !pooling_ || !query.is_coalesced() ||
+        context_.top != query.to_top_confirmed())
+        return;
+
+    bool deferred{};
+    database::pool_links kept{};
+    const auto ec = query.pool.compact(deferred, kept,
+        [](auto, auto) NOEXCEPT {});
+
+    if (ec == database::error::not_coalesced)
+        return;
+
+    if (ec)
+    {
+        fault(ec);
+        return;
+    }
+
+    if (kept.empty())
+        return;
+
+    row_marks marks(kept.size());
+    for (size_t row{}; row < kept.size(); ++row)
+        if (kept.at(row) < relay_.marks.size())
+            marks.at(row) = relay_.marks.at(kept.at(row));
+
+    relay_.marks = std::move(marks);
+    estimate_ = {};
+    context_.floor = std::max(context_.floor, context_.pool.height);
+    context_.due = true;
+    fire(events::pool_rows, query.pool_records());
+    if (!sweep())
+        fault(error::transaction11);
+}
+
 // Sweep remains due while it leaves any row unsatisfied, so row is restored
 // once pool context satisfies it.
 bool chaser_transaction::sweep() NOEXCEPT
