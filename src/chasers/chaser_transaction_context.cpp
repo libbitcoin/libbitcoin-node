@@ -98,11 +98,17 @@ void chaser_transaction::do_bump() NOEXCEPT
 
             // Rows that arrived while the pool was closed are not in it, so
             // arrivals are seeded from the chain.
-            if (!opened && !query.pool.get_block_arrivals(estimate_.arrivals,
-                top, conservative_estimate_window))
+            if (!opened)
             {
-                fault(database::error::integrity);
-                return;
+                const auto start = now();
+                if (!query.pool.get_block_arrivals(estimate_.arrivals, top,
+                    conservative_estimate_window))
+                {
+                    fault(database::error::integrity);
+                    return;
+                }
+
+                fire_span(events::pool_arrivals_usecs, start);
             }
 
             // Make sweeps deferred to block.
