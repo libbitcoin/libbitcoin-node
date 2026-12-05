@@ -117,6 +117,12 @@ void protocol::estimate(size_t target, estimate_mode mode,
     session_->estimate(target, mode, std::move(handler));
 }
 
+void protocol::get_projection(size_t count,
+    projection_handler&& handler) NOEXCEPT
+{
+    session_->get_projection(count, std::move(handler));
+}
+
 void protocol::get_confirmable_txs(bool conflicts,
     confirmable_txs_handler&& handler) NOEXCEPT
 {

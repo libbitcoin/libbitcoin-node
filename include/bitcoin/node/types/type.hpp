@@ -29,6 +29,10 @@ namespace node {
 
 /// Estimate types.
 typedef std::function<void(const code&, uint64_t)> estimate_handler;
+typedef std::vector<system::pool::algorithm::takes_t> pool_blocks;
+typedef std::shared_ptr<const pool_blocks> pool_blocks_cptr;
+typedef std::function<void(const code&,
+    const pool_blocks_cptr&)> projection_handler;
 
 /// Organization types.
 typedef std::function<void(const code&, const uint256_t&)> work_handler;

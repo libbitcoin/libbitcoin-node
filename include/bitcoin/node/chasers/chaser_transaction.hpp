@@ -77,6 +77,11 @@ public:
     virtual void estimate(size_t target, estimate_mode mode,
         estimate_handler&& handler) NOEXCEPT;
 
+    /// Chunks (rate per virtual kilobyte and chargeable weight) taken by each
+    /// of count projected blocks, fewer where the pool is exhausted.
+    virtual void get_projection(size_t count,
+        projection_handler&& handler) NOEXCEPT;
+
     /// Tx links of the confirmable txs, in pool order.
     virtual void get_confirmable_txs(bool conflicts,
         confirmable_txs_handler&& handler) NOEXCEPT;
@@ -176,6 +181,8 @@ protected:
         const template_handler& handler) NOEXCEPT;
     virtual void do_estimate(size_t target, estimate_mode mode,
         const estimate_handler& handler) NOEXCEPT;
+    virtual void do_get_projection(size_t count,
+        const projection_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_txs(bool conflicts,
         const confirmable_txs_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_fees(bool conflicts,
@@ -383,6 +390,9 @@ private:
     void do_compact() NOEXCEPT;
     static uint64_t arriving(const query::pool_arrivals& arrivals,
         uint64_t rate, estimate_mode mode) NOEXCEPT;
+
+    // Project count blocks, continuing the projection while it is held.
+    bool project(size_t count) NOEXCEPT;
 
     // Notify pool subscribers of scan, timed from its start, and fire its
     // event (other than for coverage, which fires only when it clears).
