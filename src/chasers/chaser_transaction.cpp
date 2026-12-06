@@ -197,7 +197,13 @@ void chaser_transaction::do_organized(header_t link) NOEXCEPT
 
     context_.top = link;
     ++generation_;
+    const auto opened = pooling_.load();
     do_bump();
+    if (opened && pooling_ && !arrive())
+    {
+        fault(database::error::integrity);
+        return;
+    }
 
     // Compaction is queued behind work pending on the strand.
     POST(do_compact);

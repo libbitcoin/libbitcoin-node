@@ -151,15 +151,6 @@ void chaser_storage::do_reload() NOEXCEPT
             << "(" << full_node::store::tables.at(table) << ")");
     }))
     {
-        // Locked reload is a wait (in-flight accessors), not a failure: retry
-        // on timer. All other store errors are terminal.
-        if (ec == database::error::reload_locked)
-        {
-            LOGN("Reload deferred by in-flight accessors.");
-            disk_timer_->start(BIND(handle_timer, _1));
-            return;
-        }
-
         LOGF("Reload from disk full condition failed, " << ec.message());
     }
     else

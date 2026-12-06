@@ -46,13 +46,15 @@ struct p2p_candidate_setup_fixture
     }
 };
 
-// A current node with blocks 1 and 2 as unassociated confirmed headers.
+// A current node with blocks 1 and 2 confirmed.
 struct p2p_confirmed_setup_fixture
   : p2p_compact_setup_fixture
 {
     static bool confirmed(node::query& query) NOEXCEPT
     {
         return p2p_compact_candidate_setup_fixture::candidate(query) &&
+            query.set(block1(), false, false, false) &&
+            query.set(block2(), false, false, false) &&
             query.push_confirmed(query.to_header(block1().hash()), false) &&
             query.push_confirmed(query.to_header(block2().hash()), false);
     }

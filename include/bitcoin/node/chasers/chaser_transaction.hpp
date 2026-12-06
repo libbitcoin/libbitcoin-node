@@ -376,6 +376,9 @@ private:
     // Sweep the index by the pool context if due, false on store failure.
     bool sweep() NOEXCEPT;
 
+    // Hold arrivals of the interval closed by block, false on store failure.
+    bool arrive() NOEXCEPT;
+
     // Compact the pool at its confirmed top, carrying relay marks.
     void do_compact() NOEXCEPT;
     static uint64_t arriving(const query::pool_arrivals& arrivals,
@@ -397,7 +400,6 @@ private:
         system::chain::chain_state::cptr state{};
         system::hash_digest previous{};
         database::header_link top{};
-        size_t floor{};
         bool due{ true };
         bool revalidating{};
         bool unvalidated{};
@@ -408,7 +410,6 @@ private:
     struct estimate_state
     {
         bool estimating{};
-        bool arrived{};
         time_point estimated{};
         query::pool_projection projection{};
         query::pool_arrivals arrivals{};

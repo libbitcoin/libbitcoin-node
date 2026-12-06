@@ -284,7 +284,6 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
     if (!held)
     {
         estimate_.projection = {};
-        estimate_.arrived = false;
         estimate_.estimated = start;
     }
 
@@ -298,23 +297,6 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
     {
         handler(fault(database::error::integrity), {});
         return;
-    }
-
-    // Arrivals are whole from the floor to the height of the open interval.
-    if (mode != estimate_mode::basic && !estimate_.arrived)
-    {
-        const auto whole = floored_subtract(context_.pool.height,
-            context_.floor);
-        const auto heights = std::min(whole, conservative_estimate_window);
-        if (!query.pool.get_pool_arrivals(estimate_.arrivals,
-            context_.pool.height, heights))
-        {
-            estimate_.estimating = false;
-            handler(fault(database::error::integrity), {});
-            return;
-        }
-
-        estimate_.arrived = true;
     }
 
     const auto arrive = [&](uint64_t rate) NOEXCEPT

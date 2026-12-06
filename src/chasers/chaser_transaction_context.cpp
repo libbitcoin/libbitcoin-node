@@ -96,9 +96,20 @@ void chaser_transaction::do_bump() NOEXCEPT
             query.set_pooling();
             pooling_ = true;
 
-            // Rows that arrived while the pool was closed are not in it.
+            // Rows that arrived while the pool was closed are not in it, so
+            // arrivals are seeded from the chain.
             if (!opened)
-                context_.floor = std::max(context_.floor, context_.pool.height);
+            {
+                const auto start = now();
+                if (!query.pool.get_block_arrivals(estimate_.arrivals, top,
+                    conservative_estimate_window))
+                {
+                    fault(database::error::integrity);
+                    return;
+                }
+
+                fire_span(events::pool_arrivals_usecs, start);
+            }
 
             // Make sweeps deferred to block.
             relay_.swept = {};
@@ -171,8 +182,8 @@ bool chaser_transaction::is_sufficient(
         database::context::from(ctx));
 }
 
-// Rows are of pool top, so a pass waits for it to be confirmed top. Dropped
-// rows take their arrivals, and rebuilt cells their causes of insufficiency.
+// Rows are of pool top, so a pass waits for it to be confirmed top. Rebuilt
+// cells take their causes of insufficiency.
 void chaser_transaction::do_compact() NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -182,10 +193,10 @@ void chaser_transaction::do_compact() NOEXCEPT
         context_.top != query.to_top_confirmed())
         return;
 
-    bool deferred{};
+    bool compacted{};
     database::pool_links kept{};
     const auto start = now();
-    const auto ec = query.pool.compact(deferred, kept,
+    const auto ec = query.pool.compact(compacted, kept,
         [](auto, auto) NOEXCEPT {});
 
     if (ec == database::error::not_coalesced)
@@ -197,7 +208,7 @@ void chaser_transaction::do_compact() NOEXCEPT
         return;
     }
 
-    if (kept.empty())
+    if (!compacted)
         return;
 
     fire_span(events::pool_compaction_usecs, start);
@@ -207,12 +218,27 @@ void chaser_transaction::do_compact() NOEXCEPT
             marks.at(row) = relay_.marks.at(kept.at(row));
 
     relay_.marks = std::move(marks);
-    estimate_ = {};
-    context_.floor = std::max(context_.floor, context_.pool.height);
+    estimate_.estimating = false;
     context_.due = true;
     fire(events::pool_rows, query.pool_records());
     if (!sweep())
         fault(error::transaction11);
+}
+
+// Arrivals are held newest first, to the widest window that reads them.
+bool chaser_transaction::arrive() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    query::pool_arrivals closed{};
+    if (!archive().pool.get_pool_arrivals(closed, context_.pool.height, one))
+        return false;
+
+    auto& arrivals = estimate_.arrivals;
+    arrivals.insert(arrivals.begin(), std::move(closed.front()));
+    if (arrivals.size() > conservative_estimate_window)
+        arrivals.pop_back();
+
+    return true;
 }
 
 // Sweep remains due while it leaves any row unsatisfied, so row is restored
