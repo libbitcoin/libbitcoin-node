@@ -69,9 +69,9 @@ constexpr std::array<std::string_view, add1(events::unknown)> names
     "pool_project_usecs",
     "pool_confirmable_usecs",
 
-    "tx_dropped",
     "tx_refused",
     "tx_unserved",
+    "tx_dropped",
     "channel_opened",
     "channel_closed",
 

@@ -80,9 +80,9 @@ enum events : uint8_t
     pool_confirmable_usecs, // confirmable scan timespan in microseconds.
 
     /// Peers.
-    tx_dropped,             // peer dropped for a tx set (set size)
     tx_refused,             // tx set not admitted in full, peer kept (set size)
     tx_unserved,            // requested txs not sent by the peer (count)
+    tx_dropped,             // peer dropped for a tx set (set size)
     channel_opened,         // peer channel opened (diagnostics target)
     channel_closed,         // peer channel closed (closure reason)
 
