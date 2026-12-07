@@ -34,17 +34,12 @@ enum events : uint8_t
 
     /// Blocks.
     block_archived,         // block checked
-    block_buffered,         // block buffered for validation
     block_validated,        // block checked, accepted, connected
     block_confirmed,        // block checked, accepted, connected, confirmable
     block_unconfirmable,    // block invalid (after headers-first archive)
-    validate_bypassed,      // block checked, accepted [assumed]
-    confirm_bypassed,       // block checked, accepted, connected [assumed]
 
     /// Transactions.
     tx_archived,            // unassociated tx checked, accepted, connected
-    tx_validated,           // associated tx checked, accepted, connected (unused)
-    tx_invalidated,         // associated tx invalid (unused)
 
     /// Confirmed chain.
     block_organized,        // block pushed (previously confirmable)

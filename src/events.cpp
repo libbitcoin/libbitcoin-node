@@ -30,16 +30,11 @@ constexpr std::array<std::string_view, add1(events::unknown)> names
     "header_reorganized",
 
     "block_archived",
-    "block_buffered",
     "block_validated",
     "block_confirmed",
     "block_unconfirmable",
-    "validate_bypassed",
-    "confirm_bypassed",
 
     "tx_archived",
-    "tx_validated",
-    "tx_invalidated",
 
     "block_organized",
     "block_reorganized",
