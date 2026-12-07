@@ -850,6 +850,36 @@ struct validate_drain_accessor
     bool lost_{};
 };
 
+// Handles events directly and records the branch point of regression.
+struct validate_regress_accessor
+  : chaser_validate
+{
+    validate_regress_accessor(full_node& node) NOEXCEPT
+      : chaser_validate(node)
+    {
+    }
+
+    bool chase(event_value value) NOEXCEPT
+    {
+        return handle_chase(node::error::success, value);
+    }
+
+    void do_regressed(height_t branch_point) NOEXCEPT override
+    {
+        regressed_.set_value(branch_point);
+    }
+
+    bool regressed(size_t branch_point) NOEXCEPT
+    {
+        using namespace std::chrono;
+        auto future = regressed_.get_future();
+        return future.wait_for(seconds(10)) == std::future_status::ready &&
+            future.get() == branch_point;
+    }
+
+    std::promise<size_t> regressed_{};
+};
+
 BC_FIXTURE_TEST_CASE(chaser_validate__start__unvalidated_candidates__confirmable, validate_unvalidated_fixture)
 {
     BC_REQUIRE(confirmed(2));
@@ -1019,6 +1049,22 @@ BC_FIXTURE_TEST_CASE(chaser_validate__windowed__invalid_schnorr_signature__uncon
 ////    BC_REQUIRE(stated(validate_a2(), database::is_confirmable));
 ////    BC_REQUIRE_EQUAL(query_.get_top_confirmed(), 2u);
 ////}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__handle_chase__suspended_regressed__regressed, validate_windowed_fixture)
+{
+    validate_regress_accessor instance{ node_ };
+    node_.suspend(node::error::store_trim);
+    BC_REQUIRE(instance.chase(chases::regressed{ 1 }));
+    BC_REQUIRE(instance.regressed(1));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__handle_chase__suspended_disorganized__regressed, validate_windowed_fixture)
+{
+    validate_regress_accessor instance{ node_ };
+    node_.suspend(node::error::store_trim);
+    BC_REQUIRE(instance.chase(chases::disorganized{ 1 }));
+    BC_REQUIRE(instance.regressed(1));
+}
 
 BC_FIXTURE_TEST_CASE(chaser_validate__bump__unfull_new_candidate__confirmable, validate_unvalidated_fixture)
 {

@@ -114,6 +114,15 @@ void chaser_transaction::get_confirmable_txs(bool conflicts,
     POST(do_get_confirmable_txs, conflicts, std::move(handler));
 }
 
+void chaser_transaction::get_projection(size_t count,
+    projection_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_projection, count, std::move(handler));
+}
+
 void chaser_transaction::get_confirmable_fees(bool conflicts,
     confirmable_fees_handler&& handler) NOEXCEPT
 {
@@ -271,29 +280,10 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
         return;
     }
 
-    const auto& query = archive();
     const auto& settings = node_settings().pool;
     const auto count = add1(target);
     const auto limit = block_limit();
-    const auto start = now();
-
-    // Targets estimated while the projection is held are of one pool.
-    const auto held = estimate_.estimating &&
-        (start - estimate_.estimated) < settings.estimate_cache();
-
-    if (!held)
-    {
-        estimate_.projection = {};
-        estimate_.estimated = start;
-    }
-
-    const auto projected = held ?
-        query.pool.get_pool_continuation(estimate_.projection, count, limit) :
-        query.pool.get_pool_projection(estimate_.projection, count, limit);
-
-    report(pool_scan::projection, start);
-    estimate_.estimating = projected;
-    if (!projected)
+    if (!project(count))
     {
         handler(fault(database::error::integrity), {});
         return;
@@ -348,6 +338,73 @@ void chaser_transaction::do_get_confirmable_txs(bool conflicts,
     }
 
     handler(database::error::success, links);
+}
+
+// private
+void chaser_transaction::do_get_projection(size_t count,
+    const projection_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (!network_settings().enable_relay)
+    {
+        handler(error::estimate_disabled, {});
+        return;
+    }
+
+    if (!pooling_)
+    {
+        handler(error::estimate_premature, {});
+        return;
+    }
+
+    const auto blocks = std::min(count, maximum_estimate_horizon);
+    if (!project(blocks))
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    pool_blocks taken{ estimate_.projection.blocks };
+    if (taken.size() > blocks)
+        taken.resize(blocks);
+
+    handler(error::success, to_shared(std::move(taken)));
+}
+
+// private
+bool chaser_transaction::project(size_t count) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    const auto& query = archive();
+    const auto& settings = node_settings().pool;
+    const auto limit = block_limit();
+    const auto start = now();
+
+    // Targets estimated while the projection is held are of one pool.
+    const auto held = estimate_.estimating &&
+        (start - estimate_.estimated) < settings.estimate_cache();
+
+    if (!held)
+    {
+        estimate_.projection = {};
+        estimate_.estimated = start;
+    }
+
+    const auto projected = held ?
+        query.pool.get_pool_continuation(estimate_.projection, count, limit) :
+        query.pool.get_pool_projection(estimate_.projection, count, limit);
+
+    report(pool_scan::projection, start);
+    estimate_.estimating = projected;
+    return projected;
 }
 
 // private

@@ -631,6 +631,12 @@ void full_node::estimate(size_t target, estimate_mode mode,
     chaser_transaction_.estimate(target, mode, std::move(handler));
 }
 
+void full_node::get_projection(size_t count,
+    projection_handler&& handler) NOEXCEPT
+{
+    chaser_transaction_.get_projection(count, std::move(handler));
+}
+
 void full_node::get_confirmable_txs(bool conflicts,
     confirmable_txs_handler&& handler) NOEXCEPT
 {

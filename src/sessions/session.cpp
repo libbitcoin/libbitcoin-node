@@ -224,6 +224,12 @@ void session::estimate(size_t target, estimate_mode mode,
     node_.estimate(target, mode, std::move(handler));
 }
 
+void session::get_projection(size_t count,
+    projection_handler&& handler) NOEXCEPT
+{
+    node_.get_projection(count, std::move(handler));
+}
+
 void session::get_confirmable_txs(bool conflicts,
     confirmable_txs_handler&& handler) NOEXCEPT
 {

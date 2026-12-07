@@ -108,6 +108,10 @@ protected:
     void estimate(size_t target, estimate_mode mode,
         estimate_handler&& handler) NOEXCEPT;
 
+    /// Chunks (rate per virtual kilobyte and chargeable weight) taken by each
+    /// of count projected blocks, fewer where the pool is exhausted.
+    void get_projection(size_t count, projection_handler&& handler) NOEXCEPT;
+
     /// Tx links of the confirmable txs, in pool order.
     void get_confirmable_txs(bool conflicts,
         confirmable_txs_handler&& handler) NOEXCEPT;

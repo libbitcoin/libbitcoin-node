@@ -34,17 +34,12 @@ enum events : uint8_t
 
     /// Blocks.
     block_archived,         // block checked
-    block_buffered,         // block buffered for validation
     block_validated,        // block checked, accepted, connected
     block_confirmed,        // block checked, accepted, connected, confirmable
     block_unconfirmable,    // block invalid (after headers-first archive)
-    validate_bypassed,      // block checked, accepted [assumed]
-    confirm_bypassed,       // block checked, accepted, connected [assumed]
 
     /// Transactions.
     tx_archived,            // unassociated tx checked, accepted, connected
-    tx_validated,           // associated tx checked, accepted, connected (unused)
-    tx_invalidated,         // associated tx invalid (unused)
 
     /// Confirmed chain.
     block_organized,        // block pushed (previously confirmable)
@@ -85,9 +80,9 @@ enum events : uint8_t
     pool_confirmable_usecs, // confirmable scan timespan in microseconds.
 
     /// Peers.
-    tx_dropped,             // peer dropped for a tx set (set size)
     tx_refused,             // tx set not admitted in full, peer kept (set size)
     tx_unserved,            // requested txs not sent by the peer (count)
+    tx_dropped,             // peer dropped for a tx set (set size)
     channel_opened,         // peer channel opened (diagnostics target)
     channel_closed,         // peer channel closed (closure reason)
 
