@@ -112,6 +112,21 @@ bool chaser_validate::handle_chase(const code&, event_value value) NOEXCEPT
     else if (event_ == chase::checked)
         window_archived_.store(false);
 
+    // Regress position before suspension gate, as resume bumps from it.
+    if (event_ == chase::regressed)
+    {
+        POST(do_regressed,
+            to_payload<chase::regressed>(value).branch_point);
+        return true;
+    }
+
+    if (event_ == chase::disorganized)
+    {
+        POST(do_regressed,
+            to_payload<chase::disorganized>(value).branch_point);
+        return true;
+    }
+
     // Stop generating query during suspension.
     // Incoming events may already be flushed to strand at this point.
     if (suspended())
@@ -146,18 +161,6 @@ bool chaser_validate::handle_chase(const code&, event_value value) NOEXCEPT
             // release-side).
             process_batch(is_residual());
             process_silent_batch(is_residual());
-            break;
-        }
-        case chase::regressed:
-        {
-            POST(do_regressed,
-                to_payload<chase::regressed>(value).branch_point);
-            break;
-        }
-        case chase::disorganized:
-        {
-            POST(do_regressed,
-                to_payload<chase::disorganized>(value).branch_point);
             break;
         }
         case chase::stop:
