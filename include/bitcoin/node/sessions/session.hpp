@@ -191,8 +191,9 @@ public:
     void get_pool_entries(const tx_links_cptr& links, bool conflicts,
         pool_entries_handler&& handler) NOEXCEPT;
 
-    /// Conflict component of each pooled tx of links in one, each once.
-    void get_pool_components(const tx_links_cptr& links,
+    /// Conflict component of each pooled tx or spender of receipts in one,
+    /// each once, with its outcomes to the receipts.
+    void get_pool_components(const pool_receipts_cptr& receipts,
         pool_components_handler&& handler) NOEXCEPT;
 
     /// Entries of the confirmable txs, in pool order.

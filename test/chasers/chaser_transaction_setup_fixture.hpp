@@ -652,10 +652,10 @@ struct chaser_transaction_setup_fixture
     }
 
     using components = std::pair<code, database::pool_components>;
-    components get_pool_components(const database::tx_links& links)
+    components get_pool_components(const database::pool_receipts& receipts)
     {
         std::promise<components> promise{};
-        node_.get_pool_components(system::to_shared(links),
+        node_.get_pool_components(system::to_shared(receipts),
             [&](const code& ec, const node::pool_components_cptr& out) NOEXCEPT
         {
             promise.set_value({ ec, out ? *out :

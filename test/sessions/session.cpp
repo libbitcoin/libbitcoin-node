@@ -628,12 +628,12 @@ BC_AUTO_TEST_CASE(protocol__get_pool_entries__not_pooling__pooling_disabled)
     BC_REQUIRE_EQUAL(promise.get_future().get(), error::pooling_disabled);
 }
 
-BC_AUTO_TEST_CASE(protocol__get_pool_components__no_links__success)
+BC_AUTO_TEST_CASE(protocol__get_pool_components__no_receipts__success)
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    const auto links = system::to_shared<database::tx_links>();
-    protocol.get_pool_components(links, [&](const code& ec, const node::pool_components_cptr&) NOEXCEPT
+    const auto receipts = system::to_shared<database::pool_receipts>();
+    protocol.get_pool_components(receipts, [&](const code& ec, const node::pool_components_cptr&) NOEXCEPT
     {
         promise.set_value(ec);
     });

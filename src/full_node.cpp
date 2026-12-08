@@ -677,10 +677,10 @@ void full_node::get_pool_entries(const tx_links_cptr& links,
     chaser_transaction_.get_pool_entries(links, conflicts, std::move(handler));
 }
 
-void full_node::get_pool_components(const tx_links_cptr& links,
+void full_node::get_pool_components(const pool_receipts_cptr& receipts,
     pool_components_handler&& handler) NOEXCEPT
 {
-    chaser_transaction_.get_pool_components(links, std::move(handler));
+    chaser_transaction_.get_pool_components(receipts, std::move(handler));
 }
 
 void full_node::get_confirmable_entries(bool conflicts,

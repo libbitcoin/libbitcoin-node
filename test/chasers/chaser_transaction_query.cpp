@@ -360,7 +360,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_pool_entries__rivals_without_confli
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_pool_components__not_pooled__empty, chaser_transaction_pooling_setup_fixture)
 {
-    const auto [ec, components] = get_pool_components({ 0u });
+    const auto [ec, components] = get_pool_components(database::pool_receipts{ { 0u, 0u, {} } });
     BC_REQUIRE_EQUAL(ec, database::error::success);
     BC_REQUIRE(components.empty());
 }
@@ -373,7 +373,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_pool_components__rivals__one_comple
     const auto second_result = submit(package({ second }));
     const auto first_link = query_.to_tx(first->hash(false));
     const auto second_link = query_.to_tx(second->hash(false));
-    const auto [ec, components] = get_pool_components({ second_link.value });
+    const auto [ec, components] = get_pool_components(database::pool_receipts{ { second_link.value, 0u, {} } });
     BC_REQUIRE_EQUAL(first_result.first, node::error::success);
     BC_REQUIRE_EQUAL(second_result.first, node::error::success);
     BC_REQUIRE_EQUAL(ec, database::error::success);
