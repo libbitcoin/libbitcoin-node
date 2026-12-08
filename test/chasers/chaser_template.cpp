@@ -206,15 +206,18 @@ struct chaser_template_setup_fixture
         return promise.get_future().get();
     }
 
-    // Register rigs with an extranonce of the size until one fails.
-    std::pair<code, database::rig_links> enroll_all(size_t size)
+    // Register rigs with one byte extranonces until every value is used.
+    database::rig_links exhaust()
     {
         database::rig_links links{};
-        auto rig = enroll(size);
-        for (; !std::get<0>(rig); rig = enroll(size))
-            links.push_back(std::get<1>(rig));
+        while (links.size() < 256u)
+        {
+            const auto rig = enroll(1);
+            if (!std::get<0>(rig))
+                links.push_back(std::get<1>(rig));
+        }
 
-        return { std::get<0>(rig), links };
+        return links;
     }
 
     // Authorize a worker of the rig with a p2tr address of the hash.
@@ -564,10 +567,10 @@ BC_AUTO_TEST_CASE(chaser_template__register_rig__long_client__truncated_to_row)
 
 BC_AUTO_TEST_CASE(chaser_template__register_rig__one_byte_exhausted__oversubscribed)
 {
-    const auto [ec, links] = enroll_all(1);
+    const auto links = exhaust();
+    const auto ec = std::get<0>(enroll(1));
+    BC_REQUIRE_EQUAL(links.size(), 256u);
     BC_REQUIRE_EQUAL(ec, network::error::oversubscribed);
-    BC_REQUIRE(!links.empty());
-    BC_REQUIRE(links.size() <= 256u);
 }
 
 BC_AUTO_TEST_CASE(chaser_template__register_rig__stopped__service_stopped)
@@ -790,7 +793,7 @@ BC_AUTO_TEST_CASE(chaser_template__register_rig__listening__rig_registered)
 
 BC_AUTO_TEST_CASE(chaser_template__register_rig__oversubscribed__no_event)
 {
-    enroll_all(1);
+    exhaust();
     listen();
     const auto ec = std::get<0>(enroll(1));
     const auto fired = heard();
