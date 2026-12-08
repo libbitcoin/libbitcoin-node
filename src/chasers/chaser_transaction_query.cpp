@@ -171,6 +171,15 @@ void chaser_transaction::get_pool_entries(const tx_links_cptr& links,
     POST(do_get_pool_entries, links, conflicts, std::move(handler));
 }
 
+void chaser_transaction::get_pool_components(const tx_links_cptr& links,
+    pool_components_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_pool_components, links, std::move(handler));
+}
+
 void chaser_transaction::get_confirmable_entries(bool conflicts,
     pool_entries_handler&& handler) NOEXCEPT
 {
@@ -536,6 +545,28 @@ void chaser_transaction::do_get_pool_entries(const tx_links_cptr& links,
     }
 
     handler(database::error::success, entries);
+}
+
+// private
+void chaser_transaction::do_get_pool_components(const tx_links_cptr& links,
+    const pool_components_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    const auto components = to_shared<database::pool_components>();
+    if (!archive().pool.get_pool_components(*components, *links))
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    handler(database::error::success, components);
 }
 
 // private

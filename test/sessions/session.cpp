@@ -53,6 +53,7 @@ public:
     using node::protocol::get_pool_states;
     using node::protocol::get_unconfirmed_states;
     using node::protocol::get_pool_entries;
+    using node::protocol::get_pool_components;
     using node::protocol::get_confirmable_entries;
     using node::protocol::get_confirmable_times;
     using node::protocol::get_confirmable_relatives;
@@ -625,6 +626,19 @@ BC_AUTO_TEST_CASE(protocol__get_pool_entries__not_pooling__pooling_disabled)
     });
 
     BC_REQUIRE_EQUAL(promise.get_future().get(), error::pooling_disabled);
+}
+
+BC_AUTO_TEST_CASE(protocol__get_pool_components__no_links__success)
+{
+    std::promise<code> promise{};
+    session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
+    const auto links = system::to_shared<database::tx_links>();
+    protocol.get_pool_components(links, [&](const code& ec, const node::pool_components_cptr&) NOEXCEPT
+    {
+        promise.set_value(ec);
+    });
+
+    BC_REQUIRE(!promise.get_future().get());
 }
 
 BC_AUTO_TEST_CASE(protocol__get_confirmable_entries__not_pooling__pooling_disabled)
