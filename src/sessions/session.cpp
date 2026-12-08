@@ -58,9 +58,10 @@ void session::organize_compact(const header::cptr& header,
 }
 
 void session::organize_submitted(const header::cptr& header,
-    bool milestone, organize_handler&& handler) NOEXCEPT
+    const system::chain::view::block::cptr& block, bool milestone,
+    organize_handler&& handler) NOEXCEPT
 {
-    node_.organize_submitted(header, milestone, std::move(handler));
+    node_.organize_submitted(header, block, milestone, std::move(handler));
 }
 
 void session::prioritize(const hash_digest& hash,

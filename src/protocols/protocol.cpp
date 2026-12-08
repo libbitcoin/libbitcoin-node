@@ -252,9 +252,11 @@ void protocol::organize_compact(const system::chain::header::cptr& header,
 }
 
 void protocol::organize_submitted(const system::chain::header::cptr& header,
-    bool milestone, organize_handler&& handler) NOEXCEPT
+    const system::chain::view::block::cptr& block, bool milestone,
+    organize_handler&& handler) NOEXCEPT
 {
-    session_->organize_submitted(header, milestone, std::move(handler));
+    session_->organize_submitted(header, block, milestone,
+        std::move(handler));
 }
 
 void protocol::prioritize(const system::hash_digest& hash,

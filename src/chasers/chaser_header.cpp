@@ -98,7 +98,7 @@ void chaser_header::organize(const header::cptr& header,
     if (closed())
         return;
 
-    POST(do_organize, header, false, false, false, false, false,
+    POST(do_organize, header, block_cptr{}, false, false, false, false,
         std::move(handler));
 }
 
@@ -108,7 +108,7 @@ void chaser_header::organize(const header::cptr& header, bool milestone,
     if (closed())
         return;
 
-    POST(do_organize, header, false, false, milestone, false, true,
+    POST(do_organize, header, block_cptr{}, false, milestone, false, true,
         std::move(handler));
 }
 
@@ -118,17 +118,18 @@ void chaser_header::organize_compact(const header::cptr& header,
     if (closed())
         return;
 
-    POST(do_organize, header, false, false, false, true, false,
+    POST(do_organize, header, block_cptr{}, false, false, true, false,
         std::move(handler));
 }
 
 void chaser_header::organize_submitted(const header::cptr& header,
-    bool milestone, organize_handler&& handler) NOEXCEPT
+    const block_cptr& block, bool milestone,
+    organize_handler&& handler) NOEXCEPT
 {
     if (closed())
         return;
 
-    POST(do_organize, header, true, true, milestone, true, false,
+    POST(do_organize, header, block, true, milestone, false, false,
         std::move(handler));
 }
 
@@ -202,7 +203,7 @@ bool chaser_header::handle_chase(const code&, event_value value) NOEXCEPT
 }
 
 void chaser_header::do_organize(const header::cptr& header_ptr,
-    bool prioritized, bool submitted, bool milestone, bool compact,
+    const block_cptr& block, bool prioritized, bool milestone, bool compact,
     bool proven, const organize_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -220,17 +221,30 @@ void chaser_header::do_organize(const header::cptr& header_ptr,
         return;
     }
 
+    // A submitted block reorganizes its cached header.
     const auto it = tree_.find(hash);
     if (it != tree_.cend())
     {
-        const auto& state = it->second->get_state();
-        handler(error::duplicate_header, state->height());
-        return;
+        if (!block)
+        {
+            const auto& state = it->second->get_state();
+            handler(error::duplicate_header, state->height());
+            return;
+        }
+
+        tree_.erase(it);
     }
 
+    // A submitted block of an archived header is archived.
     size_t height{};
     if (const auto ec = duplicate(height, hash))
     {
+        if (block && (ec == error::duplicate_header))
+        {
+            archive_stored(block, query.to_header(hash), handler);
+            return;
+        }
+
         handler(ec, height);
         return;
     }
@@ -281,6 +295,16 @@ void chaser_header::do_organize(const header::cptr& header_ptr,
         }
     }
 
+    // A submitted block must match its header.
+    if (block)
+    {
+        if (const auto ec = guard(*block, state->context()))
+        {
+            handler(ec, height);
+            return;
+        }
+    }
+
     // Compute relative work.
     // ........................................................................
 
@@ -302,17 +326,10 @@ void chaser_header::do_organize(const header::cptr& header_ptr,
         return;
     }
 
-    // New top of a weak branch, archived if submitted with minimum work.
-    if (!strong)
+    // A submitted block of minimum work is archived before it is organized.
+    const auto minimum = state->cumulative_work() >= get_minimum_work();
+    if (block && (strong || minimum))
     {
-        log_state_change(*parent, *state);
-        if (!submitted || (state->cumulative_work() < get_minimum_work()))
-        {
-            cache(header_ptr, state);
-            handler(error::success, height);
-            return;
-        }
-
         header_link link{};
         if (const auto ec = archive_branch(tree_branch))
         {
@@ -321,12 +338,23 @@ void chaser_header::do_organize(const header::cptr& header_ptr,
         }
 
         if (const auto ec = archive_header(link, header, state->context(),
-            state->cumulative_work(), milestone, compact))
+            state->cumulative_work(), milestone, false))
         {
             handler(fault(ec), height);
             return;
         }
 
+        store_block(block, link, height,
+            BIND(do_organize_archived, _1, header_ptr, link, parent, state,
+                handler));
+        return;
+    }
+
+    // New top of a weak branch.
+    if (!strong)
+    {
+        log_state_change(*parent, *state);
+        cache(header_ptr, state);
         handler(error::success, height);
         return;
     }
@@ -334,52 +362,10 @@ void chaser_header::do_organize(const header::cptr& header_ptr,
     // Reorganize candidate chain.
     // ........................................................................
 
-    // Cannot be branching above top.
-    auto top = state_->height();
-    if (branch_point > top)
+    if (const auto ec = reorganize(branch_point, tree_branch, store_branch))
     {
-        handler(fault(error::organize4), height);
+        handler(fault(ec), height);
         return;
-    }
-
-    // Pop top down to the branch point.
-    const auto regress = branch_point < top;
-    while (branch_point < top)
-    {
-        if (!set_reorganized(top--))
-        {
-            handler(fault(error::organize5), height);
-            return;
-        }
-    }
-
-    // Reset chasers to the branch point.
-    if (regress)
-    {
-        notify(error::success, chases::regressed{ branch_point });
-        bumped_ = false;
-    }
-
-    // Push stored strong headers to candidate chain.
-    for (const auto& stored: std::views::reverse(store_branch))
-    {
-        if (!set_organized(stored.link, ++top))
-        {
-            handler(fault(error::organize6), height);
-            return;
-        }
-    }
-
-    // Archive strong tree headers and push to candidate chain.
-    for (const auto& key: std::views::reverse(tree_branch))
-    {
-        if (const auto ec = push_header(key))
-        {
-            handler(fault(ec), height);
-            return;
-        }
-
-        top++;
     }
 
     // Push new header as top of candidate chain.
@@ -391,8 +377,231 @@ void chaser_header::do_organize(const header::cptr& header_ptr,
         return;
     }
 
-    // Reset top chain state and notify.
-    // ........................................................................
+    organized(header, *parent, state, link, branch_point, handler);
+}
+
+// Organize the archived header of an archived submitted block.
+void chaser_header::do_organize_archived(const code& ec,
+    const header::cptr& header_ptr, const header_link& link,
+    const chain_state::cptr& parent, const chain_state::cptr& state,
+    const organize_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    const auto& query = archive();
+    const auto& header = *header_ptr;
+    const auto height = state->height();
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, height);
+        return;
+    }
+
+    if (ec && (ec != error::duplicate_block))
+    {
+        handler(fault(ec), height);
+        return;
+    }
+
+    if (!ec)
+        fire(events::block_archived, height);
+
+    // May have been organized meanwhile by a stronger child.
+    if (query.is_candidate_header(link))
+    {
+        notify(error::success, chases::checked{ height });
+        handler(error::success, height);
+        return;
+    }
+
+    uint256_t work{};
+    hashes tree_branch{};
+    header_states store_branch{};
+    if (!get_branch_work(work, tree_branch, store_branch, header))
+    {
+        handler(fault(error::organize2), height);
+        return;
+    }
+
+    bool strong{};
+    const auto branch_size = tree_branch.size() + store_branch.size();
+    const auto branch_point = height - add1(branch_size);
+    if (!query.get_strong_branch(strong, work, branch_point, true))
+    {
+        handler(fault(error::organize3), height);
+        return;
+    }
+
+    // Archived top of a weak branch.
+    if (!strong)
+    {
+        log_state_change(*parent, *state);
+        handler(error::success, height);
+        return;
+    }
+
+    if (const auto failed = reorganize(branch_point, tree_branch,
+        store_branch))
+    {
+        handler(fault(failed), height);
+        return;
+    }
+
+    if (!set_organized(link, height))
+    {
+        handler(fault(error::organize14), height);
+        return;
+    }
+
+    notify(error::success, chases::checked{ height });
+    organized(header, *parent, state, link, branch_point, handler);
+}
+
+// Archive the submitted block of a header archived before it.
+void chaser_header::archive_stored(const block_cptr& block,
+    const header_link& link, const organize_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    size_t height{};
+    context ctx{};
+    const auto& query = archive();
+    if (!query.get_height(height, link) || !query.get_context(ctx, link))
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    if (query.is_associated(link))
+    {
+        handler(error::duplicate_header, height);
+        return;
+    }
+
+    if (const auto ec = guard(*block, ctx))
+    {
+        handler(ec, height);
+        return;
+    }
+
+    store_block(block, link, height,
+        BIND(do_stored_archived, _1, link, height, handler));
+}
+
+void chaser_header::do_stored_archived(const code& ec,
+    const header_link& link, size_t height,
+    const organize_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, height);
+        return;
+    }
+
+    if (ec && (ec != error::duplicate_block))
+    {
+        handler(fault(ec), height);
+        return;
+    }
+
+    if (!ec)
+    {
+        fire(events::block_archived, height);
+        if (archive().is_candidate_header(link))
+            notify(error::success, chases::checked{ height });
+    }
+
+    handler(error::duplicate_header, height);
+}
+
+// Archive txs and association of the block of an archived header.
+void chaser_header::store_block(const block_cptr& block,
+    const header_link& link, size_t height,
+    const network::result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    using namespace database;
+
+    code ec{};
+    const auto state = archive().get_block_state(link);
+    const auto bypass = is_bypass(state);
+    const auto prune = bypass && node_settings().limited_blocks;
+    const auto strong = is_any(state, block_state::checkpointed);
+    if (archive_block(ec, block, link, strong, bypass, height, prune,
+        BIND(handle_store_block, _1, handler)))
+        handler(ec);
+}
+
+void chaser_header::handle_store_block(const code& ec,
+    const network::result_handler& handler) NOEXCEPT
+{
+    POST(do_store_block, ec, handler);
+}
+
+void chaser_header::do_store_block(const code& ec,
+    const network::result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    handler(ec);
+}
+
+// A block that does not match its header is not storable.
+code chaser_header::guard(const view::block& block,
+    const context& ctx) NOEXCEPT
+{
+    if (const auto ec = block.check_guard())
+        return ec;
+
+    return block.check_guard(ctx);
+}
+
+// Pop candidates above the branch point and push the branch.
+code chaser_header::reorganize(size_t branch_point, const hashes& tree_branch,
+    const header_states& store_branch) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    // Cannot be branching above top.
+    auto top = state_->height();
+    if (branch_point > top)
+        return error::organize4;
+
+    // Pop top down to the branch point.
+    const auto regress = branch_point < top;
+    while (branch_point < top)
+        if (!set_reorganized(top--))
+            return error::organize5;
+
+    // Reset chasers to the branch point.
+    if (regress)
+    {
+        notify(error::success, chases::regressed{ branch_point });
+        bumped_ = false;
+    }
+
+    // Push stored strong headers to candidate chain.
+    for (const auto& stored: std::views::reverse(store_branch))
+        if (!set_organized(stored.link, ++top))
+            return error::organize6;
+
+    // Archive strong tree headers and push to candidate chain.
+    for (const auto& key: std::views::reverse(tree_branch))
+        if (const auto ec = push_header(key))
+            return ec;
+
+    return error::success;
+}
+
+// Reset top chain state to the new top candidate and notify.
+void chaser_header::organized(const header& header, const chain_state& parent,
+    const chain_state::cptr& state, const header_link& link,
+    size_t branch_point, const organize_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    const auto height = state->height();
 
     // Delay so headers can get current before block download starts.
     // Checking currency before notify also avoids excessive work backlog.
@@ -419,8 +628,8 @@ void chaser_header::do_organize(const header::cptr& header_ptr,
     }
 
     // Logs from candidate block parent to the candidate (forward sequential).
-    log_state_change(*parent, *state);
-    if (!set_activations(*parent, *state, link))
+    log_state_change(parent, *state);
+    if (!set_activations(parent, *state, link))
     {
         handler(fault(error::organize16), height);
         return;
@@ -462,7 +671,7 @@ void chaser_header::do_prioritize(const hash_digest& hash,
         return;
     }
 
-    do_organize(handle.mapped(), true, false, false, false, true, handler);
+    do_organize(handle.mapped(), {}, true, false, false, true, handler);
 }
 
 // The greater of configured minimum work and candidate work less a window.

@@ -94,6 +94,13 @@ protected:
     /// Reset store disk full condition.
     virtual code reload(const store::event_handler& handler) NOEXCEPT;
 
+    /// Archive and associate txs of identified block (see full_node).
+    virtual bool archive_block(code& ec,
+        const system::chain::view::block::cptr& block,
+        const database::header_link& link, bool strong, bool bypass,
+        size_t height, bool prune,
+        network::result_handler&& handler) NOEXCEPT;
+
     /// Mining.
     /// -----------------------------------------------------------------------
 

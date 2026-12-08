@@ -207,9 +207,11 @@ void full_node::organize_compact(const system::chain::header::cptr& header,
 }
 
 void full_node::organize_submitted(const system::chain::header::cptr& header,
-    bool milestone, organize_handler&& handler) NOEXCEPT
+    const system::chain::view::block::cptr& block, bool milestone,
+    organize_handler&& handler) NOEXCEPT
 {
-    chaser_header_.organize_submitted(header, milestone, std::move(handler));
+    chaser_header_.organize_submitted(header, block, milestone,
+        std::move(handler));
 }
 
 void full_node::prioritize(const system::hash_digest& hash,
