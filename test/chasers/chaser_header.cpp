@@ -63,6 +63,18 @@ static system::chain::header::cptr block1()
     return std::make_shared<const system::chain::header>(data);
 }
 
+// Mainnet block 2 header.
+static system::chain::header::cptr block2()
+{
+    const auto data = system::base16_chunk
+    (
+        "010000004860eb18bf1b1620e37e9490fc8a427514416fd75159ab86688e9a83"
+        "00000000d5fdcc541e25de1c7a5addedf24858b8bb665c9f36ef744ee42c3160"
+        "22c90f9bb0bc6649ffff001d08d2bd61"
+    );
+    return std::make_shared<const system::chain::header>(data);
+}
+
 // Cumulative work of a difficulty one chain of count headers (genesis is one).
 static uint256_t work(size_t count)
 {
@@ -416,6 +428,18 @@ struct chaser_header_window_setup_fixture
       : chaser_header_setup_fixture([](configuration& config)
         {
             config.node.currency_window_minutes = 10;
+        })
+    {
+    }
+};
+
+struct chaser_header_submit_setup_fixture
+  : chaser_header_setup_fixture
+{
+    chaser_header_submit_setup_fixture()
+      : chaser_header_setup_fixture([](configuration& config)
+        {
+            config.bitcoin.minimum_work = {};
         })
     {
     }
@@ -968,6 +992,119 @@ BC_FIXTURE_TEST_CASE(chaser_header__organize_submitted__tied_block1__reorganized
     BC_REQUIRE_EQUAL(result.first, error::success);
     BC_REQUIRE_EQUAL(result.second, 1u);
     BC_REQUIRE(candidate(1, header->hash()));
+    BC_REQUIRE(events_.await(chase::regressed));
+    BC_REQUIRE_EQUAL(events_.payload<chase::regressed>()->branch_point, 0u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_submitted__weak_under_minimum_work__cached, chaser_header_setup_fixture)
+{
+    const auto a1 = make(genesis_hash(), 1);
+    const auto a2 = make(a1->hash(), 2);
+    BC_REQUIRE_EQUAL(organize(a1, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(a2, false).first, error::success);
+
+    const auto header = block1();
+    const auto result = organize_submitted(header);
+    BC_REQUIRE_EQUAL(result.first, error::success);
+    BC_REQUIRE_EQUAL(result.second, 1u);
+    BC_REQUIRE(candidate(2, a2->hash()));
+    BC_REQUIRE(query_.to_header(header->hash()).is_terminal());
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_submitted__weak_minimum_work__archived_not_candidate, chaser_header_submit_setup_fixture)
+{
+    const auto a1 = make(genesis_hash(), 1);
+    const auto a2 = make(a1->hash(), 2);
+    BC_REQUIRE_EQUAL(organize(a1, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(a2, false).first, error::success);
+
+    const auto header = block1();
+    const auto result = organize_submitted(header);
+    BC_REQUIRE_EQUAL(result.first, error::success);
+    BC_REQUIRE_EQUAL(result.second, 1u);
+    BC_REQUIRE(candidate(1, a1->hash()));
+    BC_REQUIRE(candidate(2, a2->hash()));
+    BC_REQUIRE(!query_.to_header(header->hash()).is_terminal());
+    BC_REQUIRE(!query_.is_candidate_header(query_.to_header(header->hash())));
+    BC_REQUIRE(!query_.is_milestone(query_.to_header(header->hash())));
+    BC_REQUIRE_EQUAL(events_.count(chase::regressed), 0u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_submitted__weak_minimum_work_cached_parent__branch_archived, chaser_header_submit_setup_fixture)
+{
+    const auto a1 = make(genesis_hash(), 1);
+    const auto a2 = make(a1->hash(), 2);
+    const auto a3 = make(a2->hash(), 3);
+    const auto parent = block1();
+    const auto header = block2();
+    BC_REQUIRE_EQUAL(organize(a1, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(a2, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(a3, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(parent).first, error::success);
+
+    const auto result = organize_submitted(header);
+    BC_REQUIRE_EQUAL(result.first, error::success);
+    BC_REQUIRE_EQUAL(result.second, 2u);
+    BC_REQUIRE(candidate(3, a3->hash()));
+    BC_REQUIRE(!query_.to_header(parent->hash()).is_terminal());
+    BC_REQUIRE(!query_.to_header(header->hash()).is_terminal());
+    BC_REQUIRE(!query_.is_candidate_header(query_.to_header(parent->hash())));
+    BC_REQUIRE(!query_.is_candidate_header(query_.to_header(header->hash())));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_submitted__weak_minimum_work_disorganized_parent__parent_not_rearchived, chaser_header_submit_setup_fixture)
+{
+    const auto parent = block1();
+    const auto invalid = make(parent->hash(), 1);
+    const auto c1 = make(genesis_hash(), 2);
+    const auto c2 = make(c1->hash(), 3);
+    const auto c3 = make(c2->hash(), 4);
+    const auto header = block2();
+    BC_REQUIRE_EQUAL(organize(parent, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(invalid, false).first, error::success);
+    BC_REQUIRE(notify(chases::unvalid{ link(invalid->hash()) }, chase::disorganized));
+    flush();
+    BC_REQUIRE_EQUAL(organize(c1, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(c2, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(c3, false).first, error::success);
+
+    const auto result = organize_submitted(header);
+    BC_REQUIRE_EQUAL(result.first, error::success);
+    BC_REQUIRE_EQUAL(result.second, 2u);
+    BC_REQUIRE(candidate(3, c3->hash()));
+    BC_REQUIRE(!query_.to_header(header->hash()).is_terminal());
+    BC_REQUIRE_EQUAL(query_.header_records(), 7u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_submitted__trusted_weak_minimum_work__archived_milestone, chaser_header_submit_setup_fixture)
+{
+    const auto a1 = make(genesis_hash(), 1);
+    const auto a2 = make(a1->hash(), 2);
+    BC_REQUIRE_EQUAL(organize(a1, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(a2, false).first, error::success);
+
+    const auto header = block1();
+    BC_REQUIRE_EQUAL(organize_submitted(header, true).first, error::success);
+    BC_REQUIRE(candidate(2, a2->hash()));
+    BC_REQUIRE(query_.is_milestone(query_.to_header(header->hash())));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_submitted__archived_weak_extended__reorganized, chaser_header_submit_setup_fixture)
+{
+    const auto a1 = make(genesis_hash(), 1);
+    const auto a2 = make(a1->hash(), 2);
+    BC_REQUIRE_EQUAL(organize(a1, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(a2, false).first, error::success);
+
+    const auto header = block1();
+    const auto b2 = make(header->hash(), 3);
+    const auto b3 = make(b2->hash(), 4);
+    BC_REQUIRE_EQUAL(organize_submitted(header).first, error::success);
+    BC_REQUIRE_EQUAL(organize(b2, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(b3, false).first, error::success);
+    BC_REQUIRE(candidate(1, header->hash()));
+    BC_REQUIRE(candidate(2, b2->hash()));
+    BC_REQUIRE(candidate(3, b3->hash()));
     BC_REQUIRE(events_.await(chase::regressed));
     BC_REQUIRE_EQUAL(events_.payload<chase::regressed>()->branch_point, 0u);
 }

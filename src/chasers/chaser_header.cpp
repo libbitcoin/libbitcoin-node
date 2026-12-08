@@ -98,7 +98,8 @@ void chaser_header::organize(const header::cptr& header,
     if (closed())
         return;
 
-    POST(do_organize, header, false, false, false, false, std::move(handler));
+    POST(do_organize, header, false, false, false, false, false,
+        std::move(handler));
 }
 
 void chaser_header::organize(const header::cptr& header, bool milestone,
@@ -107,7 +108,8 @@ void chaser_header::organize(const header::cptr& header, bool milestone,
     if (closed())
         return;
 
-    POST(do_organize, header, false, milestone, false, true, std::move(handler));
+    POST(do_organize, header, false, false, milestone, false, true,
+        std::move(handler));
 }
 
 void chaser_header::organize_compact(const header::cptr& header,
@@ -116,7 +118,8 @@ void chaser_header::organize_compact(const header::cptr& header,
     if (closed())
         return;
 
-    POST(do_organize, header, false, false, true, false, std::move(handler));
+    POST(do_organize, header, false, false, false, true, false,
+        std::move(handler));
 }
 
 void chaser_header::organize_submitted(const header::cptr& header,
@@ -125,7 +128,7 @@ void chaser_header::organize_submitted(const header::cptr& header,
     if (closed())
         return;
 
-    POST(do_organize, header, true, milestone, true, false,
+    POST(do_organize, header, true, true, milestone, true, false,
         std::move(handler));
 }
 
@@ -199,8 +202,8 @@ bool chaser_header::handle_chase(const code&, event_value value) NOEXCEPT
 }
 
 void chaser_header::do_organize(const header::cptr& header_ptr,
-    bool prioritized, bool milestone, bool compact, bool proven,
-    const organize_handler& handler) NOEXCEPT
+    bool prioritized, bool submitted, bool milestone, bool compact,
+    bool proven, const organize_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -299,11 +302,31 @@ void chaser_header::do_organize(const header::cptr& header_ptr,
         return;
     }
 
-    // New top of a weak branch.
+    // New top of a weak branch, archived if submitted with minimum work.
     if (!strong)
     {
         log_state_change(*parent, *state);
-        cache(header_ptr, state);
+        if (!submitted || (state->cumulative_work() < get_minimum_work()))
+        {
+            cache(header_ptr, state);
+            handler(error::success, height);
+            return;
+        }
+
+        header_link link{};
+        if (const auto ec = archive_branch(tree_branch))
+        {
+            handler(fault(ec), height);
+            return;
+        }
+
+        if (const auto ec = archive_header(link, header, state->context(),
+            state->cumulative_work(), milestone, compact))
+        {
+            handler(fault(ec), height);
+            return;
+        }
+
         handler(error::success, height);
         return;
     }
@@ -439,15 +462,14 @@ void chaser_header::do_prioritize(const hash_digest& hash,
         return;
     }
 
-    do_organize(handle.mapped(), true, false, false, true, handler);
+    do_organize(handle.mapped(), true, false, false, false, true, handler);
 }
 
 // The greater of configured minimum work and candidate work less a window.
 void chaser_header::do_get_minimum_work(const work_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    const uint256_t minimum_work = settings_.minimum_work;
-    handler(error::success, std::max(minimum_work, get_window_work()));
+    handler(error::success, get_minimum_work());
 }
 
 void chaser_header::do_disorganize(header_t link) NOEXCEPT
@@ -654,6 +676,17 @@ code chaser_header::push_header(header_link& link, const header& header,
     const context& ctx, const uint256_t& work, bool milestone,
     bool compact) NOEXCEPT
 {
+    if (const auto ec = archive_header(link, header, ctx, work, milestone,
+        compact))
+        return ec;
+
+    return set_organized(link, ctx.height) ? error::success : error::organize14;
+}
+
+code chaser_header::archive_header(header_link& link, const header& header,
+    const context& ctx, const uint256_t& work, bool milestone,
+    bool compact) NOEXCEPT
+{
     auto& query = archive();
     const auto ec = query.set_code(link, header, ctx, work, milestone, compact);
     if (ec)
@@ -661,7 +694,30 @@ code chaser_header::push_header(header_link& link, const header& header,
 
     fire(events::header_archived, ctx.height);
     LOGV("Header archived [" << ctx.height << "].");
-    return set_organized(link, ctx.height) ? error::success : error::organize14;
+    return error::success;
+}
+
+// Archive cached headers of a branch, off the candidate chain.
+code chaser_header::archive_branch(const hashes& tree_branch) NOEXCEPT
+{
+    for (const auto& key: std::views::reverse(tree_branch))
+    {
+        const auto handle = tree_.extract(key);
+        if (!handle)
+            return error::organize15;
+
+        auto link = archive().to_header(key);
+        if (!link.is_terminal())
+            continue;
+
+        const auto& header_ptr = handle.mapped();
+        const auto& state = header_ptr->get_state();
+        if (const auto ec = archive_header(link, *header_ptr, state->context(),
+            state->cumulative_work(), false, false))
+            return ec;
+    }
+
+    return error::success;
 }
 
 code chaser_header::push_header(const hash_digest& key) NOEXCEPT
@@ -839,6 +895,13 @@ size_t chaser_header::get_window() const NOEXCEPT
     const auto minutes = node_settings().currency_window_minutes;
     const auto spacing = settings_.block_spacing_seconds;
     return (minutes * 60u) / spacing;
+}
+
+// The greater of configured minimum work and candidate work less a window.
+uint256_t chaser_header::get_minimum_work() const NOEXCEPT
+{
+    const uint256_t minimum_work = settings_.minimum_work;
+    return std::max(minimum_work, get_window_work());
 }
 
 // Candidate top work less a window of its proof, zero if none.

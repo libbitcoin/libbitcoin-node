@@ -82,10 +82,11 @@ protected:
     /// Handle chaser events.
     virtual bool handle_chase(const code&, event_value value) NOEXCEPT;
 
-    /// Organize a discovered header, prioritized accepts a tied branch.
+    /// Organize a discovered header, prioritized accepts a tied branch,
+    /// submitted archives a weak branch of at least minimum work.
     virtual void do_organize(const system::chain::header::cptr& header,
-        bool prioritized, bool milestone, bool compact, bool proven,
-        const organize_handler& handler) NOEXCEPT;
+        bool prioritized, bool submitted, bool milestone, bool compact,
+        bool proven, const organize_handler& handler) NOEXCEPT;
 
     /// Reorganize following block unconfirmability.
     virtual void do_disorganize(header_t header) NOEXCEPT;
@@ -115,6 +116,11 @@ private:
         const system::chain::context& ctx, const uint256_t& work,
         bool milestone,
         bool compact) NOEXCEPT;
+    code archive_header(database::header_link& link,
+        const system::chain::header& header,
+        const system::chain::context& ctx, const uint256_t& work,
+        bool milestone, bool compact) NOEXCEPT;
+    code archive_branch(const system::hashes& tree_branch) NOEXCEPT;
     void cache(const system::chain::header::cptr& header,
         const chain_state::cptr& state) NOEXCEPT;
 
@@ -132,6 +138,7 @@ private:
     // Getters.
     size_t get_window() const NOEXCEPT;
     uint256_t get_window_work() const NOEXCEPT;
+    uint256_t get_minimum_work() const NOEXCEPT;
     chain_state::cptr get_chain_state(
         const system::hash_digest& previous_hash) const NOEXCEPT;
     bool get_branch_work(uint256_t& branch_work,
