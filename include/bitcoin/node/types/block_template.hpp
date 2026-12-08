@@ -33,6 +33,9 @@ struct block_template
     /// Hash of the previous block.
     system::hash_digest previous;
 
+    /// Link of the previous block.
+    database::header_link parent;
+
     /// Context of the block, as the pool validates under it.
     system::chain::context context;
 

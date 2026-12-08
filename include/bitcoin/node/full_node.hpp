@@ -29,7 +29,7 @@ namespace node {
 
 /// Thread safe.
 class BCN_API full_node
-  : public network::net
+  : public network::net, public mining_pool
 {
 public:
     using store = node::store;
@@ -127,6 +127,34 @@ public:
     /// Sequence of the template held, zero if none yet (thread safe).
     virtual uint64_t template_generation() const NOEXCEPT;
 
+    /// Register a rig, with an extranonce of the size (none if zero).
+    void register_rig(const identity& rig, size_t extranonce,
+        rig_handler&& handler) NOEXCEPT override;
+
+    /// Authorize a worker of the rig, by its name and payout address.
+    void authorize_worker(const database::rig_link& rig,
+        const std::string& name, address_kind kind,
+        const system::hash_digest& address,
+        worker_handler&& handler) NOEXCEPT override;
+
+    /// Credit an accepted share to the worker, or count one rejected
+    /// against its rig.
+    void credit_share(const database::worker_link& worker, bool accepted,
+        const work& share) NOEXCEPT override;
+
+    /// Record a block found by the worker, once the block is archived.
+    void found_block(const database::worker_link& worker,
+        const work& block) NOEXCEPT override;
+
+    /// Deregister rigs, their extranonces released.
+    void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
+
+    /// The totals of the pool.
+    void get_tally(tally_handler&& handler) NOEXCEPT override;
+
+    /// Lowest active rig, the count of rigs if none (thread safe).
+    virtual database::rig_link rig_frontier() const NOEXCEPT;
+
     /// Manage download queue.
     virtual void get_hashes(map_handler&& handler) NOEXCEPT;
     virtual void put_hashes(const map_ptr& map,
@@ -212,6 +240,10 @@ public:
     /// The node metrics collector.
     virtual const chaser_metrics& metrics() const NOEXCEPT;
 
+    /// The peer measures and network totals last collected.
+    virtual void get_measures(
+        chaser_metrics::measures_handler&& handler) NOEXCEPT;
+
     /// The candidate|confirmed chain is current.
     virtual bool is_current_chain(bool confirmed) const NOEXCEPT;
 
@@ -265,6 +297,11 @@ public:
     /// Entry of each confirmable tx of links, in order.
     void get_pool_entries(const tx_links_cptr& links, bool conflicts,
         pool_entries_handler&& handler) NOEXCEPT;
+
+    /// Conflict component of each pooled tx or spender of receipts in one,
+    /// each once, with its outcomes to the receipts.
+    void get_pool_components(const pool_receipts_cptr& receipts,
+        pool_components_handler&& handler) NOEXCEPT;
 
     /// Entries of the confirmable txs, in pool order.
     void get_confirmable_entries(bool conflicts,

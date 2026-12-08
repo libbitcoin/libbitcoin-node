@@ -156,6 +156,34 @@ public:
     /// Sequence of the template held, zero if none yet (thread safe).
     virtual uint64_t template_generation() const NOEXCEPT;
 
+    /// Register a rig, with an extranonce of the size (none if zero).
+    virtual void register_rig(const mining_pool::identity& rig,
+        size_t extranonce, mining_pool::rig_handler&& handler) NOEXCEPT;
+
+    /// Authorize a worker of the rig, by its name and payout address.
+    virtual void authorize_worker(const database::rig_link& rig,
+        const std::string& name, mining_pool::address_kind kind,
+        const system::hash_digest& address,
+        mining_pool::worker_handler&& handler) NOEXCEPT;
+
+    /// Credit an accepted share to the worker, or count one rejected
+    /// against its rig.
+    virtual void credit_share(const database::worker_link& worker,
+        bool accepted, const mining_pool::work& share) NOEXCEPT;
+
+    /// Record a block found by the worker, once the block is archived.
+    virtual void found_block(const database::worker_link& worker,
+        const mining_pool::work& block) NOEXCEPT;
+
+    /// Deregister rigs, their extranonces released.
+    virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
+
+    /// The totals of the pool.
+    virtual void get_tally(mining_pool::tally_handler&& handler) NOEXCEPT;
+
+    /// Lowest active rig, the count of rigs if none (thread safe).
+    virtual database::rig_link rig_frontier() const NOEXCEPT;
+
     /// Lowest rate (per virtual kilobyte) confirmed by the target block.
     void estimate(size_t target, estimate_mode mode,
         estimate_handler&& handler) NOEXCEPT;
@@ -190,6 +218,11 @@ public:
     /// Entry of each confirmable tx of links, in order.
     void get_pool_entries(const tx_links_cptr& links, bool conflicts,
         pool_entries_handler&& handler) NOEXCEPT;
+
+    /// Conflict component of each pooled tx or spender of receipts in one,
+    /// each once, with its outcomes to the receipts.
+    void get_pool_components(const pool_receipts_cptr& receipts,
+        pool_components_handler&& handler) NOEXCEPT;
 
     /// Entries of the confirmable txs, in pool order.
     void get_confirmable_entries(bool conflicts,

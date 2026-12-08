@@ -651,6 +651,20 @@ struct chaser_transaction_setup_fixture
         return promise.get_future().get();
     }
 
+    using components = std::pair<code, database::pool_components>;
+    components get_pool_components(const database::pool_receipts& receipts)
+    {
+        std::promise<components> promise{};
+        node_.get_pool_components(system::to_shared(receipts),
+            [&](const code& ec, const node::pool_components_cptr& out) NOEXCEPT
+        {
+            promise.set_value({ ec, out ? *out :
+                database::pool_components{} });
+        });
+
+        return promise.get_future().get();
+    }
+
     entered get_confirmable_entries(bool conflicts=true)
     {
         std::promise<entered> promise{};

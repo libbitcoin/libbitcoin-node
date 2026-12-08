@@ -19,7 +19,6 @@
 #include <bitcoin/node/chasers/chaser_metrics.hpp>
 
 #include <chrono>
-#include <mutex>
 #include <bitcoin/node/chasers/chaser.hpp>
 #include <bitcoin/node/define.hpp>
 #include <bitcoin/node/full_node.hpp>
@@ -125,16 +124,29 @@ const meters::ptr& chaser_metrics::get_meters() const NOEXCEPT
     return meters_;
 }
 
-chaser_metrics::peers chaser_metrics::get_peers() const NOEXCEPT
+void chaser_metrics::get_measures(measures_handler&& handler) NOEXCEPT
 {
-    std::shared_lock lock{ mutex_ };
-    return peers_;
+    if (closed())
+    {
+        handler(network::error::service_stopped, {}, {});
+        return;
+    }
+
+    POST(do_get_measures, std::move(handler));
 }
 
-chaser_metrics::totals chaser_metrics::get_totals() const NOEXCEPT
+// private
+void chaser_metrics::do_get_measures(
+    const measures_handler& handler) NOEXCEPT
 {
-    std::shared_lock lock{ mutex_ };
-    return totals_;
+    BC_ASSERT(stranded());
+    if (closed())
+    {
+        handler(network::error::service_stopped, {}, {});
+        return;
+    }
+
+    handler(error::success, peers_, totals_);
 }
 
 // diagnostics
@@ -190,9 +202,7 @@ void chaser_metrics::handle_captured(const code&, const rows_ptr& rows) NOEXCEPT
 void chaser_metrics::do_captured(const rows_ptr& rows) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    auto value = to_peers(*rows);
-    std::unique_lock lock{ mutex_ };
-    peers_ = std::move(value);
+    peers_ = to_peers(*rows);
 }
 
 // totals
@@ -229,9 +239,7 @@ void chaser_metrics::handle_totals(const code& ec,
 void chaser_metrics::do_totals(const net::totals::cptr& value) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    totals next{ *value, address_counts() };
-    std::unique_lock lock{ mutex_ };
-    totals_ = std::move(next);
+    totals_ = { *value, address_counts() };
 }
 
 // utility

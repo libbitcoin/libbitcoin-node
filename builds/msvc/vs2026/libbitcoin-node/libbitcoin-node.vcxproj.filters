@@ -219,6 +219,9 @@
     <ClCompile Include="..\..\..\..\src\settings.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\src\types\extranonces.cpp">
+      <Filter>src\types</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\src\types\meters.cpp">
       <Filter>src\types</Filter>
     </ClCompile>
@@ -407,10 +410,16 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\estimate_mode.hpp">
       <Filter>include\bitcoin\node\types</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\node\types\extranonces.hpp">
+      <Filter>include\bitcoin\node\types</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\meters.hpp">
       <Filter>include\bitcoin\node\types</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\metric.hpp">
+      <Filter>include\bitcoin\node\types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\node\types\mining_pool.hpp">
       <Filter>include\bitcoin\node\types</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\pool_event.hpp">

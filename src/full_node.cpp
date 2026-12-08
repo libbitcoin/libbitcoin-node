@@ -285,6 +285,47 @@ uint64_t full_node::template_generation() const NOEXCEPT
     return chaser_template_.template_generation();
 }
 
+void full_node::register_rig(const identity& rig, size_t extranonce,
+    rig_handler&& handler) NOEXCEPT
+{
+    chaser_template_.register_rig(rig, extranonce, std::move(handler));
+}
+
+void full_node::authorize_worker(const database::rig_link& rig,
+    const std::string& name, address_kind kind,
+    const system::hash_digest& address, worker_handler&& handler) NOEXCEPT
+{
+    chaser_template_.authorize_worker(rig, name, kind, address,
+        std::move(handler));
+}
+
+void full_node::credit_share(const database::worker_link& worker,
+    bool accepted, const work& share) NOEXCEPT
+{
+    chaser_template_.credit_share(worker, accepted, share);
+}
+
+void full_node::found_block(const database::worker_link& worker,
+    const work& block) NOEXCEPT
+{
+    chaser_template_.found_block(worker, block);
+}
+
+void full_node::deregister_rigs(const database::rig_links& rigs) NOEXCEPT
+{
+    chaser_template_.deregister_rigs(rigs);
+}
+
+void full_node::get_tally(tally_handler&& handler) NOEXCEPT
+{
+    chaser_template_.get_tally(std::move(handler));
+}
+
+database::rig_link full_node::rig_frontier() const NOEXCEPT
+{
+    return chaser_template_.rig_frontier();
+}
+
 void full_node::get_hashes(map_handler&& handler) NOEXCEPT
 {
     chaser_download_.get_hashes(std::move(handler));
@@ -577,6 +618,12 @@ const chaser_metrics& full_node::metrics() const NOEXCEPT
     return chaser_metrics_;
 }
 
+void full_node::get_measures(
+    chaser_metrics::measures_handler&& handler) NOEXCEPT
+{
+    chaser_metrics_.get_measures(std::move(handler));
+}
+
 bool full_node::is_current_chain(bool confirmed) const NOEXCEPT
 {
     if (is_zero(config_.node.currency_window_minutes))
@@ -675,6 +722,12 @@ void full_node::get_pool_entries(const tx_links_cptr& links,
     bool conflicts, pool_entries_handler&& handler) NOEXCEPT
 {
     chaser_transaction_.get_pool_entries(links, conflicts, std::move(handler));
+}
+
+void full_node::get_pool_components(const pool_receipts_cptr& receipts,
+    pool_components_handler&& handler) NOEXCEPT
+{
+    chaser_transaction_.get_pool_components(receipts, std::move(handler));
 }
 
 void full_node::get_confirmable_entries(bool conflicts,

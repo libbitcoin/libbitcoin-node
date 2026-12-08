@@ -356,6 +356,32 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_pool_entries__rivals_without_confli
     BC_REQUIRE_EQUAL(entries.front().tx, second_link.value);
 }
 
+// get_pool_components
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_pool_components__not_pooled__empty, chaser_transaction_pooling_setup_fixture)
+{
+    const auto [ec, components] = get_pool_components(database::pool_receipts{ { 0u, 0u, {} } });
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE(components.empty());
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_pool_components__rivals__one_complete, chaser_transaction_pooling_setup_fixture)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(sub1(parent_value));
+    const auto first_result = submit(package({ first }));
+    const auto second_result = submit(package({ second }));
+    const auto first_link = query_.to_tx(first->hash(false));
+    const auto second_link = query_.to_tx(second->hash(false));
+    const auto [ec, components] = get_pool_components(database::pool_receipts{ { second_link.value, 0u, {} } });
+    BC_REQUIRE_EQUAL(first_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(second_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(components.size(), 1u);
+    BC_REQUIRE(components.front().complete);
+    BC_REQUIRE_EQUAL(components.front().txs, (database::tx_links{ first_link.value, second_link.value }));
+}
+
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_unconfirmed_totals__rivals_pessimistic__least, chaser_transaction_pooling_setup_fixture)
 {
     const auto first = spend(parent_value);

@@ -105,6 +105,7 @@ src_libbitcoin_node_la_SOURCES = \
     ${srcdir}/../../src/sessions/session_inbound.cpp \
     ${srcdir}/../../src/sessions/session_manual.cpp \
     ${srcdir}/../../src/sessions/session_outbound.cpp \
+    ${srcdir}/../../src/types/extranonces.cpp \
     ${srcdir}/../../src/types/meters.cpp \
     ${srcdir}/../../src/types/metric.cpp \
     ${srcdir}/../../src/types/rolling_bloom_filter.cpp \
@@ -227,8 +228,10 @@ include_bitcoin_node_types_HEADERS = \
     ${srcdir}/../../include/bitcoin/node/types/block_template.hpp \
     ${srcdir}/../../include/bitcoin/node/types/constants.hpp \
     ${srcdir}/../../include/bitcoin/node/types/estimate_mode.hpp \
+    ${srcdir}/../../include/bitcoin/node/types/extranonces.hpp \
     ${srcdir}/../../include/bitcoin/node/types/meters.hpp \
     ${srcdir}/../../include/bitcoin/node/types/metric.hpp \
+    ${srcdir}/../../include/bitcoin/node/types/mining_pool.hpp \
     ${srcdir}/../../include/bitcoin/node/types/pool_event.hpp \
     ${srcdir}/../../include/bitcoin/node/types/pool_scan.hpp \
     ${srcdir}/../../include/bitcoin/node/types/relay_tier.hpp \
@@ -282,6 +285,7 @@ test_libbitcoin_node_test_SOURCES = \
     ${srcdir}/../../test/protocols/protocol.cpp \
     ${srcdir}/../../test/protocols/protocol_transaction.cpp \
     ${srcdir}/../../test/sessions/session.cpp \
+    ${srcdir}/../../test/types/extranonces.cpp \
     ${srcdir}/../../test/types/meters.cpp \
     ${srcdir}/../../test/types/metric.cpp \
     ${srcdir}/../../test/types/rolling_bloom_filter.cpp \

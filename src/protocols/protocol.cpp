@@ -162,6 +162,12 @@ void protocol::get_pool_entries(const tx_links_cptr& links,
     session_->get_pool_entries(links, conflicts, std::move(handler));
 }
 
+void protocol::get_pool_components(const pool_receipts_cptr& receipts,
+    pool_components_handler&& handler) NOEXCEPT
+{
+    session_->get_pool_components(receipts, std::move(handler));
+}
+
 void protocol::get_confirmable_entries(bool conflicts,
     pool_entries_handler&& handler) NOEXCEPT
 {

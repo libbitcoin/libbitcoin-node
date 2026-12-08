@@ -109,6 +109,11 @@ public:
     virtual void get_pool_entries(const tx_links_cptr& links, bool conflicts,
         pool_entries_handler&& handler) NOEXCEPT;
 
+    /// Conflict component of each pooled tx or spender of receipts in one,
+    /// each once, with its outcomes to the receipts.
+    virtual void get_pool_components(const pool_receipts_cptr& receipts,
+        pool_components_handler&& handler) NOEXCEPT;
+
     /// Entries of the confirmable txs, in pool order.
     virtual void get_confirmable_entries(bool conflicts,
         pool_entries_handler&& handler) NOEXCEPT;
@@ -197,6 +202,8 @@ protected:
         const pool_states_handler& handler) NOEXCEPT;
     virtual void do_get_pool_entries(const tx_links_cptr& links,
         bool conflicts, const pool_entries_handler& handler) NOEXCEPT;
+    virtual void do_get_pool_components(const pool_receipts_cptr& receipts,
+        const pool_components_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_entries(bool conflicts,
         const pool_entries_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_times(bool conflicts,
