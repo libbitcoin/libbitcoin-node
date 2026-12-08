@@ -726,9 +726,13 @@ code chaser_header::push_header(const hash_digest& key) NOEXCEPT
     if (!handle)
         return error::organize15;
 
-    header_link link{};
     const auto& header_ptr = handle.mapped();
     const auto& state = header_ptr->get_state();
+    auto link = archive().to_header(key);
+    if (!link.is_terminal())
+        return set_organized(link, state->height()) ? error::success :
+            error::organize14;
+
     return push_header(link, *header_ptr, state->context(),
         state->cumulative_work(), false, false);
 }

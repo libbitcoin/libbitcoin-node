@@ -1237,6 +1237,7 @@ BC_FIXTURE_TEST_CASE(chaser_header__handle_chase__unvalid_top__cached_branch_reo
     BC_REQUIRE(candidate(1, a1->hash()));
     BC_REQUIRE(candidate(2, b2->hash()));
     BC_REQUIRE(unconfirmable(a2->hash()));
+    BC_REQUIRE_EQUAL(query_.header_records(), 4u);
 
     // The unconfirmable header cannot be extended.
     const auto child = organize(make(a2->hash(), 4), false);
