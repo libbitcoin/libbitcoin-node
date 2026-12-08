@@ -203,7 +203,8 @@ void meters::accumulate(uint8_t event, uint64_t value) NOEXCEPT
         case kind::direction:
         {
             BC_ASSERT(value < buckets);
-            histograms_.at(event).at(value).fetch_add(one, relaxed);
+            const auto bucket = possible_narrow_cast<size_t>(value);
+            histograms_.at(event).at(bucket).fetch_add(one, relaxed);
             return;
         }
         case kind::rate:
