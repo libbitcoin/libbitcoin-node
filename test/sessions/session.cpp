@@ -695,7 +695,8 @@ BC_AUTO_TEST_CASE(protocol__organize_submitted__orphan__orphan_header)
 {
     std::promise<code> promise{};
     session_protocol_accessor protocol{ std::make_shared<session_accessor>(node_) };
-    protocol.organize_submitted(system::to_shared(orphan), false, [&](const code& ec, size_t) NOEXCEPT
+    const auto block = std::make_shared<const system::chain::view::block>(system::data_chunk{}, true);
+    protocol.organize_submitted(system::to_shared(orphan), block, false, [&](const code& ec, size_t) NOEXCEPT
     {
         promise.set_value(ec);
     });

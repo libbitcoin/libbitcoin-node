@@ -184,10 +184,11 @@ protected:
     virtual void organize_compact(const system::chain::header::cptr& header,
         organize_handler&& handler) NOEXCEPT;
 
-    /// Organize a submitted (proven) header, prioritized (a tie wins),
-    /// milestone set if trusted.
+    /// Organize a submitted header and archive its block, prioritized (a tie
+    /// wins), milestone set if valid by construction.
     virtual void organize_submitted(const system::chain::header::cptr& header,
-        bool milestone, organize_handler&& handler) NOEXCEPT;
+        const system::chain::view::block::cptr& block, bool milestone,
+        organize_handler&& handler) NOEXCEPT;
 
     /// Reorganize to the branch of an archived block of at least equal work.
     virtual void prioritize(const system::hash_digest& hash,

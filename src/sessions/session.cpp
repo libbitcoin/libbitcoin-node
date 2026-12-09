@@ -58,9 +58,10 @@ void session::organize_compact(const header::cptr& header,
 }
 
 void session::organize_submitted(const header::cptr& header,
-    bool milestone, organize_handler&& handler) NOEXCEPT
+    const system::chain::view::block::cptr& block, bool milestone,
+    organize_handler&& handler) NOEXCEPT
 {
-    node_.organize_submitted(header, milestone, std::move(handler));
+    node_.organize_submitted(header, block, milestone, std::move(handler));
 }
 
 void session::prioritize(const hash_digest& hash,
@@ -218,24 +219,29 @@ uint64_t session::template_generation() const NOEXCEPT
     return node_.template_generation();
 }
 
-void session::register_rig(const mining_pool::identity& rig,
-    size_t extranonce, mining_pool::rig_handler&& handler) NOEXCEPT
+void session::register_rig(const mining_pool::registration& rig,
+    const mining_pool::worker& worker, const mining_pool::work& share,
+    mining_pool::rig_handler&& handler) NOEXCEPT
 {
-    node_.register_rig(rig, extranonce, std::move(handler));
+    node_.register_rig(rig, worker, share, std::move(handler));
 }
 
-void session::authorize_worker(const database::rig_link& rig,
-    const std::string& name, mining_pool::address_kind kind,
-    const system::hash_digest& address,
+void session::register_worker(const database::rig_link& rig,
+    const mining_pool::worker& worker, const mining_pool::work& share,
     mining_pool::worker_handler&& handler) NOEXCEPT
 {
-    node_.authorize_worker(rig, name, kind, address, std::move(handler));
+    node_.register_worker(rig, worker, share, std::move(handler));
 }
 
 void session::credit_share(const database::worker_link& worker,
-    bool accepted, const mining_pool::work& share) NOEXCEPT
+    const mining_pool::work& share) NOEXCEPT
 {
-    node_.credit_share(worker, accepted, share);
+    node_.credit_share(worker, share);
+}
+
+void session::reject_share(const database::rig_link& rig) NOEXCEPT
+{
+    node_.reject_share(rig);
 }
 
 void session::found_block(const database::worker_link& worker,

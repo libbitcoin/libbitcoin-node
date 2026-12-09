@@ -70,6 +70,15 @@ void chaser::resume() NOEXCEPT
     node_.resume();
 }
 
+bool chaser::archive_block(code& ec,
+    const system::chain::view::block::cptr& block,
+    const database::header_link& link, bool strong, bool bypass,
+    size_t height, bool prune, network::result_handler&& handler) NOEXCEPT
+{
+    return node_.archive_block(ec, block, link, strong, bypass, height, prune,
+        std::move(handler));
+}
+
 void chaser::request_template(bool detailed,
     template_handler&& handler) NOEXCEPT
 {

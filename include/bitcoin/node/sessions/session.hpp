@@ -29,6 +29,7 @@ namespace node {
 
 /// Common session context, presumes will be joined with network::session.
 class BCN_API session
+  : public mining_pool
 {
 public:
     typedef std::shared_ptr<session> ptr;
@@ -49,10 +50,11 @@ public:
     virtual void organize_compact(const system::chain::header::cptr& header,
         organize_handler&& handler) NOEXCEPT;
 
-    /// Organize a submitted (proven) header, prioritized (a tie wins),
-    /// milestone set if trusted.
+    /// Organize a submitted header and archive its block, prioritized (a tie
+    /// wins), milestone set if valid by construction.
     virtual void organize_submitted(const system::chain::header::cptr& header,
-        bool milestone, organize_handler&& handler) NOEXCEPT;
+        const system::chain::view::block::cptr& block, bool milestone,
+        organize_handler&& handler) NOEXCEPT;
 
     /// Reorganize to the branch of an archived block of at least equal work.
     virtual void prioritize(const system::hash_digest& hash,
@@ -156,30 +158,31 @@ public:
     /// Sequence of the template held, zero if none yet (thread safe).
     virtual uint64_t template_generation() const NOEXCEPT;
 
-    /// Register a rig, with an extranonce of the size (none if zero).
-    virtual void register_rig(const mining_pool::identity& rig,
-        size_t extranonce, mining_pool::rig_handler&& handler) NOEXCEPT;
+    /// Register a rig and its worker, with the worker's accepted share.
+    void register_rig(const registration& rig, const worker& worker,
+        const work& share, rig_handler&& handler) NOEXCEPT override;
 
-    /// Authorize a worker of the rig, by its name and payout address.
-    virtual void authorize_worker(const database::rig_link& rig,
-        const std::string& name, mining_pool::address_kind kind,
-        const system::hash_digest& address,
-        mining_pool::worker_handler&& handler) NOEXCEPT;
+    /// Register a worker of the rig, with its accepted share.
+    void register_worker(const database::rig_link& rig,
+        const worker& worker, const work& share,
+        worker_handler&& handler) NOEXCEPT override;
 
-    /// Credit an accepted share to the worker, or count one rejected
-    /// against its rig.
-    virtual void credit_share(const database::worker_link& worker,
-        bool accepted, const mining_pool::work& share) NOEXCEPT;
+    /// Credit an accepted share to the worker.
+    void credit_share(const database::worker_link& worker,
+        const work& share) NOEXCEPT override;
+
+    /// Count a rejected share against the rig.
+    void reject_share(const database::rig_link& rig) NOEXCEPT override;
 
     /// Record a block found by the worker, once the block is archived.
-    virtual void found_block(const database::worker_link& worker,
-        const mining_pool::work& block) NOEXCEPT;
+    void found_block(const database::worker_link& worker,
+        const work& block) NOEXCEPT override;
 
-    /// Deregister rigs, their extranonces released.
-    virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
+    /// Deregister rigs.
+    void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
 
     /// The totals of the pool.
-    virtual void get_tally(mining_pool::tally_handler&& handler) NOEXCEPT;
+    void get_tally(tally_handler&& handler) NOEXCEPT override;
 
     /// Lowest active rig, the count of rigs if none (thread safe).
     virtual database::rig_link rig_frontier() const NOEXCEPT;

@@ -71,10 +71,11 @@ public:
     virtual void organize_compact(const system::chain::header::cptr& header,
         organize_handler&& handler) NOEXCEPT;
 
-    /// Organize a submitted (proven) header, prioritized (a tie wins),
-    /// milestone set if trusted.
+    /// Organize a submitted header and archive its block, prioritized (a tie
+    /// wins), milestone set if valid by construction.
     virtual void organize_submitted(const system::chain::header::cptr& header,
-        bool milestone, organize_handler&& handler) NOEXCEPT;
+        const system::chain::view::block::cptr& block, bool milestone,
+        organize_handler&& handler) NOEXCEPT;
 
     /// Reorganize to the branch of an archived block of at least equal work.
     virtual void prioritize(const system::hash_digest& hash,
@@ -127,26 +128,27 @@ public:
     /// Sequence of the template held, zero if none yet (thread safe).
     virtual uint64_t template_generation() const NOEXCEPT;
 
-    /// Register a rig, with an extranonce of the size (none if zero).
-    void register_rig(const identity& rig, size_t extranonce,
-        rig_handler&& handler) NOEXCEPT override;
+    /// Register a rig and its worker, with the worker's accepted share.
+    void register_rig(const registration& rig, const worker& worker,
+        const work& share, rig_handler&& handler) NOEXCEPT override;
 
-    /// Authorize a worker of the rig, by its name and payout address.
-    void authorize_worker(const database::rig_link& rig,
-        const std::string& name, address_kind kind,
-        const system::hash_digest& address,
+    /// Register a worker of the rig, with its accepted share.
+    void register_worker(const database::rig_link& rig,
+        const worker& worker, const work& share,
         worker_handler&& handler) NOEXCEPT override;
 
-    /// Credit an accepted share to the worker, or count one rejected
-    /// against its rig.
-    void credit_share(const database::worker_link& worker, bool accepted,
+    /// Credit an accepted share to the worker.
+    void credit_share(const database::worker_link& worker,
         const work& share) NOEXCEPT override;
+
+    /// Count a rejected share against the rig.
+    void reject_share(const database::rig_link& rig) NOEXCEPT override;
 
     /// Record a block found by the worker, once the block is archived.
     void found_block(const database::worker_link& worker,
         const work& block) NOEXCEPT override;
 
-    /// Deregister rigs, their extranonces released.
+    /// Deregister rigs.
     void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
 
     /// The totals of the pool.

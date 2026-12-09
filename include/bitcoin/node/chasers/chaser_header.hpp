@@ -60,10 +60,11 @@ public:
     virtual void organize_compact(const system::chain::header::cptr& header,
         organize_handler&& handler) NOEXCEPT;
 
-    /// Organize a submitted (proven) header, prioritized (a tie wins),
-    /// milestone set if trusted.
+    /// Organize a submitted header and archive its block, prioritized (a tie
+    /// wins), milestone set if valid by construction.
     virtual void organize_submitted(const system::chain::header::cptr& header,
-        bool milestone, organize_handler&& handler) NOEXCEPT;
+        const system::chain::view::block::cptr& block, bool milestone,
+        organize_handler&& handler) NOEXCEPT;
 
     /// Reorganize to the branch of an archived block of at least equal work.
     virtual void prioritize(const system::hash_digest& hash,
@@ -75,6 +76,7 @@ public:
 protected:
     using header_link = database::header_link;
     using chain_state = system::chain::chain_state;
+    using block_cptr = system::chain::view::block::cptr;
 
     using header_tree = std::unordered_map<system::hash_cref,
         system::chain::header::cptr>;
@@ -82,10 +84,11 @@ protected:
     /// Handle chaser events.
     virtual bool handle_chase(const code&, event_value value) NOEXCEPT;
 
-    /// Organize a discovered header, prioritized accepts a tied branch.
+    /// Organize a discovered header, prioritized accepts a tied branch, a
+    /// submitted block archived with its header of at least minimum work.
     virtual void do_organize(const system::chain::header::cptr& header,
-        bool prioritized, bool milestone, bool compact, bool proven,
-        const organize_handler& handler) NOEXCEPT;
+        const block_cptr& block, bool prioritized, bool milestone,
+        bool compact, bool proven, const organize_handler& handler) NOEXCEPT;
 
     /// Reorganize following block unconfirmability.
     virtual void do_disorganize(header_t header) NOEXCEPT;
@@ -104,6 +107,32 @@ private:
     // Validation.
     code duplicate(size_t& height,
         const system::hash_digest& hash) const NOEXCEPT;
+    static code guard(const system::chain::view::block& block,
+        const system::chain::context& ctx) NOEXCEPT;
+
+    // Submission.
+    void do_organize_archived(const code& ec,
+        const system::chain::header::cptr& header, const header_link& link,
+        const chain_state::cptr& parent, const chain_state::cptr& state,
+        const organize_handler& handler) NOEXCEPT;
+    void archive_stored(const block_cptr& block, const header_link& link,
+        const organize_handler& handler) NOEXCEPT;
+    void do_stored_archived(const code& ec, const header_link& link,
+        size_t height, const organize_handler& handler) NOEXCEPT;
+    void store_block(const block_cptr& block, const header_link& link,
+        size_t height, const network::result_handler& handler) NOEXCEPT;
+    void handle_store_block(const code& ec,
+        const network::result_handler& handler) NOEXCEPT;
+    void do_store_block(const code& ec,
+        const network::result_handler& handler) NOEXCEPT;
+
+    // Organization.
+    code reorganize(size_t branch_point, const system::hashes& tree_branch,
+        const header_states& store_branch) NOEXCEPT;
+    void organized(const system::chain::header& header,
+        const chain_state& parent, const chain_state::cptr& state,
+        const header_link& link, size_t branch_point,
+        const organize_handler& handler) NOEXCEPT;
 
     // Setters.
     bool set_reorganized(height_t candidate_height) NOEXCEPT;
@@ -115,6 +144,11 @@ private:
         const system::chain::context& ctx, const uint256_t& work,
         bool milestone,
         bool compact) NOEXCEPT;
+    code archive_header(database::header_link& link,
+        const system::chain::header& header,
+        const system::chain::context& ctx, const uint256_t& work,
+        bool milestone, bool compact) NOEXCEPT;
+    code archive_branch(const system::hashes& tree_branch) NOEXCEPT;
     void cache(const system::chain::header::cptr& header,
         const chain_state::cptr& state) NOEXCEPT;
 
@@ -132,6 +166,7 @@ private:
     // Getters.
     size_t get_window() const NOEXCEPT;
     uint256_t get_window_work() const NOEXCEPT;
+    uint256_t get_minimum_work() const NOEXCEPT;
     chain_state::cptr get_chain_state(
         const system::hash_digest& previous_hash) const NOEXCEPT;
     bool get_branch_work(uint256_t& branch_work,

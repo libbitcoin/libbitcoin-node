@@ -31,9 +31,10 @@ namespace node {
 class full_node;
 
 /// Hold the template of the next block, replaced as chain and pool move, and
-/// the rigs and workers of the mining pool.
+/// write the rigs, workers and shares of the mining pool.
 class BCN_API chaser_template
-  : public chaser
+  : public chaser,
+    public mining_pool
 {
 public:
     DELETE_COPY_MOVE_DESTRUCT(chaser_template);
@@ -53,30 +54,31 @@ public:
     /// Sequence of the template held, zero if none yet (thread safe).
     virtual uint64_t template_generation() const NOEXCEPT;
 
-    /// Register a rig, with an extranonce of the size (none if zero).
-    virtual void register_rig(const mining_pool::identity& rig,
-        size_t extranonce, mining_pool::rig_handler&& handler) NOEXCEPT;
+    /// Register a rig and its worker, with the worker's accepted share.
+    void register_rig(const registration& rig, const worker& worker,
+        const work& share, rig_handler&& handler) NOEXCEPT override;
 
-    /// Authorize a worker of the rig, by its name and payout address.
-    virtual void authorize_worker(const database::rig_link& rig,
-        const std::string& name, mining_pool::address_kind kind,
-        const system::hash_digest& address,
-        mining_pool::worker_handler&& handler) NOEXCEPT;
+    /// Register a worker of the rig, with its accepted share.
+    void register_worker(const database::rig_link& rig,
+        const worker& worker, const work& share,
+        worker_handler&& handler) NOEXCEPT override;
 
-    /// Credit an accepted share to the worker, or count one rejected
-    /// against its rig.
-    virtual void credit_share(const database::worker_link& worker,
-        bool accepted, const mining_pool::work& share) NOEXCEPT;
+    /// Credit an accepted share to the worker.
+    void credit_share(const database::worker_link& worker,
+        const work& share) NOEXCEPT override;
+
+    /// Count a rejected share against the rig.
+    void reject_share(const database::rig_link& rig) NOEXCEPT override;
 
     /// Record a block found by the worker, once the block is archived.
-    virtual void found_block(const database::worker_link& worker,
-        const mining_pool::work& block) NOEXCEPT;
+    void found_block(const database::worker_link& worker,
+        const work& block) NOEXCEPT override;
 
-    /// Deregister rigs, their extranonces released.
-    virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
+    /// Deregister rigs.
+    void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
 
     /// The totals of the pool.
-    virtual void get_tally(mining_pool::tally_handler&& handler) NOEXCEPT;
+    void get_tally(tally_handler&& handler) NOEXCEPT override;
 
     /// Lowest active rig, the count of rigs if none (thread safe).
     virtual database::rig_link rig_frontier() const NOEXCEPT;
@@ -88,19 +90,19 @@ protected:
     virtual void do_get_template(bool detailed,
         const block_template_handler& handler) NOEXCEPT;
     virtual void do_demand_template(bool demand) NOEXCEPT;
-    virtual void do_register_rig(const mining_pool::identity& rig,
-        size_t extranonce, const mining_pool::rig_handler& handler) NOEXCEPT;
-    virtual void do_authorize_worker(const database::rig_link& rig,
-        const std::string& name, mining_pool::address_kind kind,
-        const system::hash_digest& address,
-        const mining_pool::worker_handler& handler) NOEXCEPT;
+    virtual void do_register_rig(const registration& rig,
+        const worker& worker, const work& share,
+        const rig_handler& handler) NOEXCEPT;
+    virtual void do_register_worker(const database::rig_link& rig,
+        const worker& worker, const work& share,
+        const worker_handler& handler) NOEXCEPT;
     virtual void do_credit_share(const database::worker_link& worker,
-        bool accepted, const mining_pool::work& share) NOEXCEPT;
+        const work& share) NOEXCEPT;
+    virtual void do_reject_share(const database::rig_link& rig) NOEXCEPT;
     virtual void do_found_block(const database::worker_link& worker,
-        const mining_pool::work& block) NOEXCEPT;
+        const work& block) NOEXCEPT;
     virtual void do_deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
-    virtual void do_get_tally(
-        const mining_pool::tally_handler& handler) NOEXCEPT;
+    virtual void do_get_tally(const tally_handler& handler) NOEXCEPT;
 
     /// The chain has moved, so the template held is not of its top.
     virtual void do_moved(bool settled) NOEXCEPT;
@@ -121,9 +123,8 @@ private:
     void complete(const code& ec) NOEXCEPT;
     void start_timer() NOEXCEPT;
     void handle_timer(const code& ec) NOEXCEPT;
-    void set_share(const database::worker_link& worker,
-        const mining_pool::work& work, bool block) NOEXCEPT;
-    void deregister_rig(const database::rig_link& link) NOEXCEPT;
+    void set_accepted(const work& share,
+        const database::share_link& link) NOEXCEPT;
     void set_frontier() NOEXCEPT;
 
     // These are thread safe.
@@ -141,11 +142,8 @@ private:
     bool building_{};
     bool detailed_{};
     std::chrono::steady_clock::time_point requested_{};
-    extranonces extranonces_{};
-    std::set<database::rig_link::integer> rigs_{};
-    database::rig_links free_rigs_{};
-    database::worker_links free_workers_{};
-    mining_pool::tally tally_{};
+    std::set<database::rig_link::integer> active_{};
+    tally tally_{};
 };
 
 } // namespace node
