@@ -74,7 +74,6 @@
 #include <bitcoin/node/types/block_template.hpp>
 #include <bitcoin/node/types/constants.hpp>
 #include <bitcoin/node/types/estimate_mode.hpp>
-#include <bitcoin/node/types/extranonces.hpp>
 #include <bitcoin/node/types/meters.hpp>
 #include <bitcoin/node/types/metric.hpp>
 #include <bitcoin/node/types/mining_pool.hpp>

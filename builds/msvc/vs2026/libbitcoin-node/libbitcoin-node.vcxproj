@@ -167,7 +167,6 @@
     <ClCompile Include="..\..\..\..\src\sessions\session_manual.cpp" />
     <ClCompile Include="..\..\..\..\src\sessions\session_outbound.cpp" />
     <ClCompile Include="..\..\..\..\src\settings.cpp" />
-    <ClCompile Include="..\..\..\..\src\types\extranonces.cpp" />
     <ClCompile Include="..\..\..\..\src\types\meters.cpp" />
     <ClCompile Include="..\..\..\..\src\types\metric.cpp" />
     <ClCompile Include="..\..\..\..\src\types\rolling_bloom_filter.cpp" />
@@ -232,7 +231,6 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\block_template.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\constants.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\estimate_mode.hpp" />
-    <ClInclude Include="..\..\..\..\include\bitcoin\node\types\extranonces.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\meters.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\metric.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\node\types\mining_pool.hpp" />

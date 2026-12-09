@@ -26,8 +26,8 @@
 namespace libbitcoin {
 namespace node {
 
-/// The mining pool of the node: the rigs of its mining channels and their
-/// workers. Handlers are invoked on the pool strand.
+/// The mining pool of the node: the rigs of its mining channels that have
+/// done work, and their workers. Handlers are invoked on the pool strand.
 class BCN_API mining_pool
 {
 public:
@@ -38,18 +38,35 @@ public:
     using transport_t = database::table::rig::transport;
     using address_kind = database::table::worker::address_kind;
 
-    /// The channel of a rig, as recorded at its registration.
-    struct identity
+    /// A rig, as registered with its first accepted share.
+    struct registration
     {
         service_t service{};
         transport_t transport{};
         network::config::address address{};
         std::string client{};
+        system::data_chunk extranonce{};
+
+        /// Unix time the rig was created.
+        uint32_t connected{};
+
+        /// Shares of the rig rejected before its registration.
+        uint32_t rejected{};
     };
 
-    /// The link and extranonce of a registered rig.
+    /// A worker, as registered with its first accepted share.
+    struct worker
+    {
+        std::string name{};
+        address_kind kind{};
+        system::hash_digest address{};
+    };
+
+    /// The links of a registered rig and its worker, and of a worker.
     typedef std::function<void(const code&, const database::rig_link&,
-        const system::data_chunk&)> rig_handler;
+        const database::worker_link&)> rig_handler;
+    typedef std::function<void(const code&,
+        const database::worker_link&)> worker_handler;
 
     /// The work of an accepted share, or of a block found.
     struct work
@@ -67,36 +84,33 @@ public:
         bool pool_paid{};
     };
 
-    /// The link of an authorized worker.
-    typedef std::function<void(const code&,
-        const database::worker_link&)> worker_handler;
+    /// Register a rig and its worker, with the worker's accepted share.
+    virtual void register_rig(const registration& rig, const worker& worker,
+        const work& share, rig_handler&& handler) NOEXCEPT = 0;
 
-    /// Register a rig, with an extranonce of the size (none if zero).
-    virtual void register_rig(const identity& rig, size_t extranonce,
-        rig_handler&& handler) NOEXCEPT = 0;
-
-    /// Authorize a worker of the rig, by its name and payout address.
-    virtual void authorize_worker(const database::rig_link& rig,
-        const std::string& name, address_kind kind,
-        const system::hash_digest& address,
+    /// Register a worker of the rig, with its accepted share.
+    virtual void register_worker(const database::rig_link& rig,
+        const worker& worker, const work& share,
         worker_handler&& handler) NOEXCEPT = 0;
 
-    /// Credit an accepted share to the worker, or count one rejected
-    /// against its rig.
+    /// Credit an accepted share to the worker.
     virtual void credit_share(const database::worker_link& worker,
-        bool accepted, const work& share) NOEXCEPT = 0;
+        const work& share) NOEXCEPT = 0;
+
+    /// Count a rejected share against the rig.
+    virtual void reject_share(const database::rig_link& rig) NOEXCEPT = 0;
 
     /// Record a block found by the worker, once the block is archived.
     virtual void found_block(const database::worker_link& worker,
         const work& block) NOEXCEPT = 0;
 
-    /// Deregister rigs, their extranonces released.
+    /// Deregister rigs.
     virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT = 0;
 
     /// The totals of the pool since its start.
     struct tally
     {
-        /// The registered rigs.
+        /// The active rigs.
         size_t rigs{};
 
         /// The shares accepted and rejected, and the blocks found.

@@ -287,24 +287,29 @@ uint64_t full_node::template_generation() const NOEXCEPT
     return chaser_template_.template_generation();
 }
 
-void full_node::register_rig(const identity& rig, size_t extranonce,
+void full_node::register_rig(const registration& rig,
+    const worker& worker, const work& share,
     rig_handler&& handler) NOEXCEPT
 {
-    chaser_template_.register_rig(rig, extranonce, std::move(handler));
+    chaser_template_.register_rig(rig, worker, share, std::move(handler));
 }
 
-void full_node::authorize_worker(const database::rig_link& rig,
-    const std::string& name, address_kind kind,
-    const system::hash_digest& address, worker_handler&& handler) NOEXCEPT
+void full_node::register_worker(const database::rig_link& rig,
+    const worker& worker, const work& share,
+    worker_handler&& handler) NOEXCEPT
 {
-    chaser_template_.authorize_worker(rig, name, kind, address,
-        std::move(handler));
+    chaser_template_.register_worker(rig, worker, share, std::move(handler));
 }
 
 void full_node::credit_share(const database::worker_link& worker,
-    bool accepted, const work& share) NOEXCEPT
+    const work& share) NOEXCEPT
 {
-    chaser_template_.credit_share(worker, accepted, share);
+    chaser_template_.credit_share(worker, share);
+}
+
+void full_node::reject_share(const database::rig_link& rig) NOEXCEPT
+{
+    chaser_template_.reject_share(rig);
 }
 
 void full_node::found_block(const database::worker_link& worker,
