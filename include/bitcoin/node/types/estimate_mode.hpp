@@ -36,7 +36,7 @@ enum class estimate_mode
     /// Mean arrivals over the economical window, a quarter block below.
     economical,
 
-    /// Peak arrivals over the conservative window, a half block below.
+    /// Mean of the target's worst window arrivals, a half block below.
     conservative,
 
     unknown

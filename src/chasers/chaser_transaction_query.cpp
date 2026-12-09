@@ -66,9 +66,9 @@ uint64_t chaser_transaction::room_of(uint64_t space, uint32_t room,
     }
 }
 
-// The size arriving in a block at or above the rate.
+// The size arriving in each of count blocks at or above the rate.
 uint64_t chaser_transaction::arriving(const query::pool_arrivals& arrivals,
-    uint64_t rate, estimate_mode mode) NOEXCEPT
+    uint64_t rate, size_t count, estimate_mode mode) NOEXCEPT
 {
     using algorithm = pool::algorithm;
     uint64_t size{};
@@ -99,10 +99,24 @@ uint64_t chaser_transaction::arriving(const query::pool_arrivals& arrivals,
         }
         case estimate_mode::conservative:
         {
-            for (const auto& takes: arrivals)
-                size = std::max(size, algorithm::above(takes, rate));
+            std::array<uint64_t, conservative_estimate_window> sizes{};
+            const auto intervals = std::min(arrivals.size(), sizes.size());
+            for (size_t age{}; age < intervals; ++age)
+                sizes.at(age) = algorithm::above(arrivals.at(age), rate);
 
-            return size;
+            const auto worst = std::min(count, intervals);
+            const auto first = sizes.begin();
+            std::partial_sort(first, std::next(first, worst),
+                std::next(first, intervals), std::greater<>{});
+
+            for (size_t index{}; index < worst; ++index)
+                size = ceilinged_add(size, sizes.at(index));
+
+            const auto mean = is_zero(worst) ? size :
+                floored_divide(size, possible_wide_cast<uint64_t>(worst));
+
+            return std::max(mean, arriving(arrivals, rate, count,
+                estimate_mode::economical));
         }
         default:
         {
@@ -330,7 +344,7 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
 
     const auto arrive = [&](uint64_t rate) NOEXCEPT
     {
-        return arriving(estimate_.arrivals, rate, mode);
+        return arriving(estimate_.arrivals, rate, count, mode);
     };
 
     using algorithm = pool::algorithm;
