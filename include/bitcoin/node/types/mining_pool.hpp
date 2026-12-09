@@ -22,6 +22,7 @@
 #include <functional>
 #include <bitcoin/network.hpp>
 #include <bitcoin/node/chase.hpp>
+#include <bitcoin/node/types/block_template.hpp>
 
 namespace libbitcoin {
 namespace node {
@@ -68,13 +69,25 @@ public:
     typedef std::function<void(const code&,
         const database::worker_link&)> worker_handler;
 
-    /// The work of an accepted share, or of a block found.
+    /// The block of a share that meets the block target: that of the miner,
+    /// otherwise the template and coinbase of that built by the pool.
+    struct solution
+    {
+        typedef std::shared_ptr<const solution> cptr;
+
+        system::chain::header::cptr header{};
+        system::chain::view::block::cptr block{};
+        block_template::cptr held{};
+        system::data_chunk coinbase{};
+    };
+
+    /// The work of an accepted share.
     struct work
     {
         /// The target met, compact.
         uint32_t target{};
 
-        /// The block the job of a share builds on, or the block found.
+        /// The block the job of the share builds on.
         database::header_link header{};
 
         /// The miner built the coinbase, otherwise the pool.
@@ -82,7 +95,14 @@ public:
 
         /// The coinbase pays the pool, otherwise the miner.
         bool pool_paid{};
+
+        /// The block of the share, if it meets the block target.
+        solution::cptr found{};
     };
+
+    /// A share that meets the block target is submitted as its block, and is
+    /// that block found if the block is archived. If the submission fails
+    /// nothing is written, and a handler is invoked with its code.
 
     /// Register a rig and its worker, with the worker's accepted share.
     virtual void register_rig(const registration& rig, const worker& worker,
@@ -97,12 +117,12 @@ public:
     virtual void credit_share(const database::worker_link& worker,
         const work& share) NOEXCEPT = 0;
 
+    /// Credit an accepted share to the worker, reporting its submission.
+    virtual void credit_share(const database::worker_link& worker,
+        const work& share, network::result_handler&& handler) NOEXCEPT = 0;
+
     /// Count a rejected share against the rig.
     virtual void reject_share(const database::rig_link& rig) NOEXCEPT = 0;
-
-    /// Record a block found by the worker, once the block is archived.
-    virtual void found_block(const database::worker_link& worker,
-        const work& block) NOEXCEPT = 0;
 
     /// Deregister rigs.
     virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT = 0;

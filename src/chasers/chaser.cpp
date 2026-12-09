@@ -85,6 +85,13 @@ void chaser::request_template(bool detailed,
     node_.build_template(detailed, std::move(handler));
 }
 
+void chaser::organize_submitted(const system::chain::header::cptr& header,
+    const system::chain::view::block::cptr& block, bool milestone,
+    organize_handler&& handler) NOEXCEPT
+{
+    node_.organize_submitted(header, block, milestone, std::move(handler));
+}
+
 uint64_t chaser::pool_generation() const NOEXCEPT
 {
     return node_.pool_generation();

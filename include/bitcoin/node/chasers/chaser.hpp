@@ -108,6 +108,12 @@ protected:
     virtual void request_template(bool detailed,
         template_handler&& handler) NOEXCEPT;
 
+    /// Organize a submitted header and archive its block (see full_node).
+    virtual void organize_submitted(
+        const system::chain::header::cptr& header,
+        const system::chain::view::block::cptr& block, bool milestone,
+        organize_handler&& handler) NOEXCEPT;
+
     /// Count of changes to the pool.
     virtual uint64_t pool_generation() const NOEXCEPT;
 

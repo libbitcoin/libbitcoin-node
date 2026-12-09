@@ -67,12 +67,13 @@ public:
     void credit_share(const database::worker_link& worker,
         const work& share) NOEXCEPT override;
 
+    /// Credit an accepted share to the worker, reporting its submission.
+    void credit_share(const database::worker_link& worker,
+        const work& share,
+        network::result_handler&& handler) NOEXCEPT override;
+
     /// Count a rejected share against the rig.
     void reject_share(const database::rig_link& rig) NOEXCEPT override;
-
-    /// Record a block found by the worker, once the block is archived.
-    void found_block(const database::worker_link& worker,
-        const work& block) NOEXCEPT override;
 
     /// Deregister rigs.
     void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
@@ -98,9 +99,9 @@ protected:
         const worker_handler& handler) NOEXCEPT;
     virtual void do_credit_share(const database::worker_link& worker,
         const work& share) NOEXCEPT;
+    virtual void do_submit_share(const database::worker_link& worker,
+        const work& share, const network::result_handler& handler) NOEXCEPT;
     virtual void do_reject_share(const database::rig_link& rig) NOEXCEPT;
-    virtual void do_found_block(const database::worker_link& worker,
-        const work& block) NOEXCEPT;
     virtual void do_deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
     virtual void do_get_tally(const tally_handler& handler) NOEXCEPT;
 
@@ -108,6 +109,10 @@ protected:
     virtual void do_moved(bool settled) NOEXCEPT;
 
 private:
+    // The code of a share's block submission, and the block if archived.
+    typedef std::function<void(const code&,
+        const database::header_link&)> found_handler;
+
     void build() NOEXCEPT;
     void handle_build(const code& ec, const system::chain::context& context,
         const system::hash_digest& previous, const pool_template_ptr& built,
@@ -123,8 +128,28 @@ private:
     void complete(const code& ec) NOEXCEPT;
     void start_timer() NOEXCEPT;
     void handle_timer(const code& ec) NOEXCEPT;
-    void set_accepted(const work& share,
-        const database::share_link& link) NOEXCEPT;
+    system::chain::view::block::cptr to_block(
+        const solution& found) const NOEXCEPT;
+    void submit(const work& share, found_handler&& handler) NOEXCEPT;
+    void handle_submit(const code& ec, size_t height,
+        const system::hash_digest& hash, bool built,
+        const found_handler& handler) NOEXCEPT;
+    void do_submit(const code& ec, size_t height,
+        const system::hash_digest& hash, bool built,
+        const found_handler& handler) NOEXCEPT;
+    void set_rig(const code& ec, const database::header_link& block,
+        const registration& rig, const worker& worker, const work& share,
+        const rig_handler& handler) NOEXCEPT;
+    void set_worker(const code& ec, const database::header_link& block,
+        const database::rig_link& rig, const worker& worker,
+        const work& share, const worker_handler& handler) NOEXCEPT;
+    void set_share(const code& ec, const database::header_link& block,
+        const database::worker_link& worker, const work& share) NOEXCEPT;
+    void set_submitted(const code& ec, const database::header_link& block,
+        const database::worker_link& worker, const work& share,
+        const network::result_handler& handler) NOEXCEPT;
+    void set_accepted(const work& share, const database::share_link& link,
+        bool found) NOEXCEPT;
     void set_frontier() NOEXCEPT;
 
     // These are thread safe.
