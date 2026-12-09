@@ -64,10 +64,11 @@ public:
     /// Archive and associate txs of identified block. Not pooling, on calling
     /// thread, returning true with code. Pooling, on strand with compact
     /// blocks, returning false and handling code (thread safe).
-    virtual bool archive_block(code& ec,
+    bool archive_block(code& ec,
         const system::chain::view::block::cptr& block,
         const database::header_link& link, bool strong, bool bypass,
-        size_t height, bool prune, network::result_handler&& handler) NOEXCEPT;
+        size_t height, bool prune,
+        network::result_handler&& handler) NOEXCEPT override;
 
     /// Build a template of pooled txs, parents first, and its height.
     virtual void build_template(bool detailed,
