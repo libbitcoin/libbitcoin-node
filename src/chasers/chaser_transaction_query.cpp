@@ -37,6 +37,35 @@ BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 // queries
 // ----------------------------------------------------------------------------
 
+// The count of blocks within the target, from the next block as zero.
+size_t chaser_transaction::blocks_of(size_t target, estimate_mode mode) NOEXCEPT
+{
+    const auto blocks = add1(target);
+    switch (mode)
+    {
+        case estimate_mode::economical:
+        case estimate_mode::conservative:
+            return std::max(blocks, minimum_estimate_blocks);
+        default:
+            return blocks;
+    }
+}
+
+// The weight left below the estimate in a block of the space.
+uint64_t chaser_transaction::room_of(uint64_t space, uint32_t room,
+    estimate_mode mode) NOEXCEPT
+{
+    switch (mode)
+    {
+        case estimate_mode::economical:
+            return floored_divide(space, economical_estimate_room);
+        case estimate_mode::conservative:
+            return floored_divide(space, conservative_estimate_room);
+        default:
+            return ceilinged_multiply<uint64_t>(room, light_weight_factor);
+    }
+}
+
 // The size arriving in a block at or above the rate.
 uint64_t chaser_transaction::arriving(const query::pool_arrivals& arrivals,
     uint64_t rate, estimate_mode mode) NOEXCEPT
@@ -291,7 +320,7 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
     }
 
     const auto& settings = node_settings().pool;
-    const auto count = add1(target);
+    const auto count = blocks_of(target, mode);
     const auto limit = block_limit();
     if (!project(count))
     {
@@ -306,8 +335,7 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
 
     using algorithm = pool::algorithm;
     const auto space = limit.weight;
-    const auto room = ceilinged_multiply<uint64_t>(settings.estimate_room,
-        light_weight_factor);
+    const auto room = room_of(space, settings.estimate_room, mode);
     const auto rate = algorithm::estimate(estimate_.projection, count, space,
         room, arrive);
     if (rate == max_uint64)

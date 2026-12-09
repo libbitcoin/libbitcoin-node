@@ -397,6 +397,9 @@ private:
     void do_compact() NOEXCEPT;
     static uint64_t arriving(const query::pool_arrivals& arrivals,
         uint64_t rate, estimate_mode mode) NOEXCEPT;
+    static size_t blocks_of(size_t target, estimate_mode mode) NOEXCEPT;
+    static uint64_t room_of(uint64_t space, uint32_t room,
+        estimate_mode mode) NOEXCEPT;
 
     // Project count blocks, continuing the projection while it is held.
     bool project(size_t count) NOEXCEPT;

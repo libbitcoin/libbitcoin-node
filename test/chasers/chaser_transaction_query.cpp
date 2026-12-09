@@ -807,7 +807,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__economical_after_block__arriv
     BC_REQUIRE_EQUAL(rate, 16'394u);
 }
 
-BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__conservative_after_block__arrivals_fill_open_block, chaser_transaction_single_setup_fixture)
+BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__conservative_after_block__peak_arrivals_fill_first_block, chaser_transaction_single_setup_fixture)
 {
     const auto first = spend(parent_value - 1'000);
     const auto second = spend(first->hash(false), parent_value - 3'000);
@@ -819,7 +819,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__conservative_after_block__arr
     BC_REQUIRE(confirmed);
     BC_REQUIRE(current);
     BC_REQUIRE_EQUAL(ec, node::error::success);
-    BC_REQUIRE_EQUAL(rate, 16'394u);
+    BC_REQUIRE_EQUAL(rate, 32'787u);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__geometric_after_block__arrivals_fill_open_block, chaser_transaction_single_setup_fixture)
