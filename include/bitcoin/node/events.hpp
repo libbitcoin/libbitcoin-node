@@ -38,15 +38,30 @@ enum events : uint8_t
     block_confirmed,        // block checked, accepted, connected, confirmable
     block_unconfirmable,    // block invalid (after headers-first archive)
 
-    /// Transactions.
-    tx_archived,            // unassociated tx checked, accepted, connected
-
     /// Confirmed chain.
     block_organized,        // block pushed (previously confirmable)
     block_reorganized,      // block popped
 
+    /// Transactions.
+    tx_archived,            // unassociated tx checked, accepted, connected
+
+    /// Peers.
+    tx_refused,             // tx set not admitted in full, peer kept (set size)
+    tx_unserved,            // requested txs not sent by the peer (count)
+    tx_dropped,             // peer dropped for a tx set (set size)
+    channel_opened,         // peer channel opened (diagnostics target)
+    channel_closed,         // peer channel closed (closure reason)
+
     /// Mining.
     template_issued,        // block template issued for mining
+    rig_registered,         // rig registered (rig link)
+    rig_deregistered,       // rig deregistered (rig link)
+    share_accepted,         // share credited to its worker (share link)
+    share_rejected,         // share counted against its rig (rig link)
+    block_found,            // block credited to its worker (share link)
+
+    /// Transaction pool.
+    pool_rows,             // pool table rows at each organized block
 
     /// Timespans.
     snapshot_secs,          // snapshot timespan in seconds.
@@ -63,10 +78,7 @@ enum events : uint8_t
     validate_usecs,         // block validation timespan in microseconds.
     top_usecs,              // candidate header to top timespan in microseconds.
 
-    /// Transaction pool.
-    pool_rows,             // pool table rows at each organized block
-
-    /// Pool timespans.
+    /// Transaction pool timespans.
     pool_submit_usecs,      // admitting set timespan in microseconds.
     pool_coverage_usecs,    // clearing coverage timespan in microseconds.
     pool_connect_usecs,     // clearing scripts timespan in microseconds.
@@ -78,24 +90,8 @@ enum events : uint8_t
     pool_template_usecs,    // template timespan in microseconds.
     pool_project_usecs,     // fee projection timespan in microseconds.
     pool_confirmable_usecs, // confirmable scan timespan in microseconds.
-
-    /// Peers.
-    tx_refused,             // tx set not admitted in full, peer kept (set size)
-    tx_unserved,            // requested txs not sent by the peer (count)
-    tx_dropped,             // peer dropped for a tx set (set size)
-    channel_opened,         // peer channel opened (diagnostics target)
-    channel_closed,         // peer channel closed (closure reason)
-
-    /// Pool timespans (continued).
     pool_compaction_usecs,  // pool compaction timespan in microseconds.
     pool_arrivals_usecs,    // arrivals seed timespan in microseconds.
-
-    /// Mining pool.
-    rig_registered,         // rig registered (rig link)
-    rig_deregistered,       // rig deregistered (rig link)
-    share_accepted,         // share credited to its worker (share link)
-    share_rejected,         // share counted against its rig (rig link)
-    block_found,            // block credited to its worker (share link)
 
     unknown
 };

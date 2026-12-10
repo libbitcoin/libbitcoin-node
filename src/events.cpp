@@ -34,12 +34,25 @@ constexpr std::array<std::string_view, add1(events::unknown)> names
     "block_confirmed",
     "block_unconfirmable",
 
-    "tx_archived",
-
     "block_organized",
     "block_reorganized",
 
+    "tx_archived",
+
+    "tx_refused",
+    "tx_unserved",
+    "tx_dropped",
+    "channel_opened",
+    "channel_closed",
+
     "template_issued",
+    "rig_registered",
+    "rig_deregistered",
+    "share_accepted",
+    "share_rejected",
+    "block_found",
+
+    "pool_rows",
 
     "snapshot_secs",
     "trim_msecs",
@@ -55,8 +68,6 @@ constexpr std::array<std::string_view, add1(events::unknown)> names
     "validate_usecs",
     "top_usecs",
 
-    "pool_rows",
-
     "pool_submit_usecs",
     "pool_coverage_usecs",
     "pool_connect_usecs",
@@ -68,21 +79,8 @@ constexpr std::array<std::string_view, add1(events::unknown)> names
     "pool_template_usecs",
     "pool_project_usecs",
     "pool_confirmable_usecs",
-
-    "tx_refused",
-    "tx_unserved",
-    "tx_dropped",
-    "channel_opened",
-    "channel_closed",
-
     "pool_compaction_usecs",
     "pool_arrivals_usecs",
-
-    "rig_registered",
-    "rig_deregistered",
-    "share_accepted",
-    "share_rejected",
-    "block_found",
 
     "unknown"
 };
