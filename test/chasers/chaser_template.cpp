@@ -288,9 +288,10 @@ struct chaser_template_setup_fixture
         // The handler holds the interest, released with the subscription.
         const auto found = std::make_shared<std::promise<uint64_t>>();
         log_.subscribe_events(interest, [keep = interest, found](
-            const code& ec, uint8_t, uint64_t value, const auto&) NOEXCEPT
+            const code& ec, uint8_t, const auto& value, const auto&) NOEXCEPT
         {
-            found->set_value(ec ? max_uint64 : value);
+            found->set_value(ec ? max_uint64 :
+                network::logger::to_integer(value));
             return false;
         });
 
@@ -379,7 +380,7 @@ struct chaser_template_setup_fixture
 
         // The handler holds the interest, released with the subscription.
         log_.subscribe_events(interest, [keep = interest, state = heard_](
-            const code& ec, uint8_t event_, uint64_t value,
+            const code& ec, uint8_t event_, const auto& value,
             const auto&) NOEXCEPT
         {
             if (ec || event_ == events::unknown)
@@ -388,7 +389,8 @@ struct chaser_template_setup_fixture
                 return false;
             }
 
-            state->events.emplace_back(event_, value);
+            state->events.emplace_back(event_,
+                network::logger::to_integer(value));
             return true;
         });
     }

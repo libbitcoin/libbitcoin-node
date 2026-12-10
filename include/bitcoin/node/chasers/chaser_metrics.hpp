@@ -83,7 +83,8 @@ private:
     using rows_ptr = network::diagnostics::rows_ptr;
     static peers to_peers(const network::diagnostics::rows& rows) NOEXCEPT;
 
-    bool handle_event(const code& ec, uint8_t event_, uint64_t value,
+    bool handle_event(const code& ec, uint8_t event_,
+        const network::logger::event_value& value,
         const network::logger::time& point) NOEXCEPT;
     void do_start() NOEXCEPT;
     void do_stopping(const code& ec) NOEXCEPT;
