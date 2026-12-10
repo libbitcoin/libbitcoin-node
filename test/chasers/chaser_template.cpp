@@ -118,6 +118,23 @@ struct chaser_template_setup_fixture
     using pool_event = std::pair<uint8_t, uint64_t>;
     using pool_events = std::vector<pool_event>;
 
+    // The link an event names: its share, otherwise its rig.
+    static uint64_t to_link(const network::logger::event_value& value)
+    {
+        using namespace network;
+        const auto& inner = std::get<logger::object>(value)->value();
+        if (std::holds_alternative<rpc::string_t>(inner))
+            return std::stoull(std::get<rpc::string_t>(inner));
+
+        const auto& object = std::get<rpc::object_t>(inner);
+        if (const auto share = object.find("share"); share != object.end())
+            return std::get<uint64_t>(share->second.value());
+
+        const auto id = object.find("id");
+        const auto rig = id == object.end() ? object.find("rig") : id;
+        return std::stoull(std::get<rpc::string_t>(rig->second.value()));
+    }
+
     inline chaser_template_setup_fixture(uint64_t increase=zero,
         const initializer& setup=stored_parent)
       : p2p_setup_fixture(setup, [=](configuration& config)
@@ -290,8 +307,7 @@ struct chaser_template_setup_fixture
         log_.subscribe_events(interest, [keep = interest, found](
             const code& ec, uint8_t, const auto& value, const auto&) NOEXCEPT
         {
-            found->set_value(ec ? max_uint64 :
-                network::logger::to_integer(value));
+            found->set_value(ec ? max_uint64 : to_link(value));
             return false;
         });
 
@@ -389,8 +405,7 @@ struct chaser_template_setup_fixture
                 return false;
             }
 
-            state->events.emplace_back(event_,
-                network::logger::to_integer(value));
+            state->events.emplace_back(event_, to_link(value));
             return true;
         });
     }

@@ -301,8 +301,9 @@ void chaser_template::set_rig(const code& ec,
     database::rig_link link{};
     database::worker_link first{};
     database::share_link out{};
-    if (!archive().rig.set_rig(link, first, out, row, to_row(worker),
-        to_row(share, block)))
+    const auto owner = to_row(worker);
+    const auto credit = to_row(share, block);
+    if (!archive().rig.set_rig(link, first, out, row, owner, credit))
     {
         fault(database::error::integrity);
         handler(database::error::integrity, {}, {});
@@ -314,8 +315,13 @@ void chaser_template::set_rig(const code& ec,
     tally_.rejected = ceilinged_add(tally_.rejected,
         uint64_t{ rig.rejected });
 
-    fire(events::rig_registered, link.value);
-    set_accepted(share, out, !block.is_terminal());
+    if (log.subscribed(events::rig_registered))
+    {
+        fire(events::rig_registered, mining_event::registered(link, row,
+            owner));
+    }
+
+    set_accepted(out, credit, first);
     handler(error::success, link, first);
 }
 
@@ -368,15 +374,16 @@ void chaser_template::set_worker(const code& ec,
 
     database::worker_link link{};
     database::share_link out{};
-    if (!archive().rig.set_worker(link, out, rig, to_row(worker),
-        to_row(share, block)))
+    const auto owner = to_row(worker);
+    const auto credit = to_row(share, block);
+    if (!archive().rig.set_worker(link, out, rig, owner, credit))
     {
         fault(database::error::integrity);
         handler(database::error::integrity, {});
         return;
     }
 
-    set_accepted(share, out, !block.is_terminal());
+    set_accepted(out, credit, link);
     handler(error::success, link);
 }
 
@@ -447,14 +454,15 @@ void chaser_template::set_share(const code& ec,
     if (ec)
         return;
 
-    const auto out = archive().rig.set_share(worker, to_row(share, block));
+    const auto credit = to_row(share, block);
+    const auto out = archive().rig.set_share(worker, credit);
     if (out.is_terminal())
     {
         fault(database::error::integrity);
         return;
     }
 
-    set_accepted(share, out, !block.is_terminal());
+    set_accepted(out, credit, worker);
 }
 
 // private
@@ -470,14 +478,15 @@ void chaser_template::set_submitted(const code& ec,
         return;
     }
 
-    const auto out = archive().rig.set_share(worker, to_row(share, block));
+    const auto credit = to_row(share, block);
+    const auto out = archive().rig.set_share(worker, credit);
     if (out.is_terminal())
     {
         handler(fault(database::error::integrity));
         return;
     }
 
-    set_accepted(share, out, !block.is_terminal());
+    set_accepted(out, credit, worker);
     handler(error::success);
 }
 
@@ -502,7 +511,11 @@ void chaser_template::do_reject_share(const database::rig_link& rig) NOEXCEPT
     }
 
     tally_.rejected = ceilinged_add(tally_.rejected, one);
-    fire(events::share_rejected, rig.value);
+    if (log.subscribed(events::share_rejected))
+    {
+        fire(events::share_rejected, mining_event::rejected(rig,
+            archive().rig.get_rejected(rig)));
+    }
 }
 
 void chaser_template::deregister_rigs(
@@ -530,7 +543,10 @@ void chaser_template::do_deregister_rigs(
             return;
         }
 
-        fire(events::rig_deregistered, rig);
+        if (log.subscribed(events::rig_deregistered))
+        {
+            fire(events::rig_deregistered, mining_event::deregistered(rig));
+        }
     }
 
     set_frontier();
@@ -655,20 +671,42 @@ void chaser_template::do_submit(const code& ec, size_t height,
 }
 
 // private
-void chaser_template::set_accepted(const mining_pool::work& share,
-    const database::share_link& link, bool found) NOEXCEPT
+// A share is of the block after that its job builds on, a block of its own.
+void chaser_template::set_accepted(const database::share_link& link,
+    const database::table::share::record& share,
+    const database::worker_link& worker) NOEXCEPT
 {
     BC_ASSERT(stranded());
+    using outcome = database::table::share::outcome;
+    const auto found = to_bool(bit_and<uint8_t>(share.outcome_,
+        outcome::block));
+
     tally_.accepted = ceilinged_add(tally_.accepted, one);
     tally_.work += chain::header::proof(share.target);
-    if (!found)
+    if (found)
+        tally_.blocks = ceilinged_add(tally_.blocks, one);
+
+    const auto event_ = found ? events::block_found : events::share_accepted;
+    if (!log.subscribed(event_))
+        return;
+
+    size_t height{};
+    const auto& query = archive();
+    database::table::worker::record owner{};
+    const database::header_link header{ share.header_fk };
+    query.rig.get_worker(owner, worker);
+    query.get_height(height, header);
+
+    const database::rig_link rig{ owner.rig_fk };
+    if (found)
     {
-        fire(events::share_accepted, link.value);
+        fire(event_, mining_event::found(link, share, rig, owner, height,
+            query.get_header_key(header)));
         return;
     }
 
-    tally_.blocks = ceilinged_add(tally_.blocks, one);
-    fire(events::block_found, link.value);
+    fire(event_, mining_event::accepted(link, share, rig, owner,
+        add1(height)));
 }
 
 // private

@@ -148,8 +148,9 @@ private:
     void set_submitted(const code& ec, const database::header_link& block,
         const database::worker_link& worker, const work& share,
         const network::result_handler& handler) NOEXCEPT;
-    void set_accepted(const work& share, const database::share_link& link,
-        bool found) NOEXCEPT;
+    void set_accepted(const database::share_link& link,
+        const database::table::share::record& share,
+        const database::worker_link& worker) NOEXCEPT;
     void set_frontier() NOEXCEPT;
 
     // These are thread safe.
