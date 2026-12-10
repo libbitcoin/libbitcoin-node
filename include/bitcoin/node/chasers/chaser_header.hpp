@@ -62,9 +62,9 @@ public:
 
     /// Organize a submitted header and archive its block, prioritized (a tie
     /// wins), milestone set if valid by construction.
-    virtual void organize_submitted(const system::chain::header::cptr& header,
+    void organize_submitted(const system::chain::header::cptr& header,
         const system::chain::view::block::cptr& block, bool milestone,
-        organize_handler&& handler) NOEXCEPT;
+        organize_handler&& handler) NOEXCEPT override;
 
     /// Reorganize to the branch of an archived block of at least equal work.
     virtual void prioritize(const system::hash_digest& hash,

@@ -239,15 +239,15 @@ void session::credit_share(const database::worker_link& worker,
     node_.credit_share(worker, share);
 }
 
+void session::credit_share(const database::worker_link& worker,
+    const mining_pool::work& share, network::result_handler&& handler) NOEXCEPT
+{
+    node_.credit_share(worker, share, std::move(handler));
+}
+
 void session::reject_share(const database::rig_link& rig) NOEXCEPT
 {
     node_.reject_share(rig);
-}
-
-void session::found_block(const database::worker_link& worker,
-    const mining_pool::work& block) NOEXCEPT
-{
-    node_.found_block(worker, block);
 }
 
 void session::deregister_rigs(const database::rig_links& rigs) NOEXCEPT

@@ -307,15 +307,15 @@ void full_node::credit_share(const database::worker_link& worker,
     chaser_template_.credit_share(worker, share);
 }
 
+void full_node::credit_share(const database::worker_link& worker,
+    const work& share, network::result_handler&& handler) NOEXCEPT
+{
+    chaser_template_.credit_share(worker, share, std::move(handler));
+}
+
 void full_node::reject_share(const database::rig_link& rig) NOEXCEPT
 {
     chaser_template_.reject_share(rig);
-}
-
-void full_node::found_block(const database::worker_link& worker,
-    const work& block) NOEXCEPT
-{
-    chaser_template_.found_block(worker, block);
 }
 
 void full_node::deregister_rigs(const database::rig_links& rigs) NOEXCEPT

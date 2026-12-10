@@ -207,17 +207,19 @@ static database::table::worker::record to_row(
     return row;
 }
 
+// A share is of the block found, otherwise of that its job builds on.
 static database::table::share::record to_row(const mining_pool::work& work,
-    bool block) NOEXCEPT
+    const database::header_link& block) NOEXCEPT
 {
     using share = database::table::share;
+    const auto found = !block.is_terminal();
 
     share::record row{};
     row.target = work.target;
     row.time = unix_time();
-    row.header_fk = work.header.value;
+    row.header_fk = found ? block.value : work.header.value;
 
-    if (block)
+    if (found)
         row.outcome_ = bit_or<uint8_t>(row.outcome_, share::block);
 
     if (work.miner_built)
@@ -247,7 +249,6 @@ void chaser_template::register_rig(const mining_pool::registration& rig,
     POST(do_register_rig, rig, worker, share, std::move(handler));
 }
 
-// The rig, its worker and the share are written together.
 void chaser_template::do_register_rig(const mining_pool::registration& rig,
     const mining_pool::worker& worker, const mining_pool::work& share,
     const mining_pool::rig_handler& handler) NOEXCEPT
@@ -256,6 +257,30 @@ void chaser_template::do_register_rig(const mining_pool::registration& rig,
     if (closed())
     {
         handler(network::error::service_stopped, {}, {});
+        return;
+    }
+
+    if (share.found)
+    {
+        submit(share, BIND(set_rig, _1, _2, rig, worker, share, handler));
+        return;
+    }
+
+    set_rig(error::success, {}, rig, worker, share, handler);
+}
+
+// private
+// The rig, its worker and the share are written together.
+void chaser_template::set_rig(const code& ec,
+    const database::header_link& block,
+    const mining_pool::registration& rig, const mining_pool::worker& worker,
+    const mining_pool::work& share,
+    const mining_pool::rig_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (ec)
+    {
+        handler(ec, {}, {});
         return;
     }
 
@@ -277,7 +302,7 @@ void chaser_template::do_register_rig(const mining_pool::registration& rig,
     database::worker_link first{};
     database::share_link out{};
     if (!archive().rig.set_rig(link, first, out, row, to_row(worker),
-        to_row(share, false)))
+        to_row(share, block)))
     {
         fault(database::error::integrity);
         handler(database::error::integrity, {}, {});
@@ -290,7 +315,7 @@ void chaser_template::do_register_rig(const mining_pool::registration& rig,
         uint64_t{ rig.rejected });
 
     fire(events::rig_registered, link.value);
-    set_accepted(share, out);
+    set_accepted(share, out, !block.is_terminal());
     handler(error::success, link, first);
 }
 
@@ -307,7 +332,6 @@ void chaser_template::register_worker(const database::rig_link& rig,
     POST(do_register_worker, rig, worker, share, std::move(handler));
 }
 
-// The worker and the share are written together.
 void chaser_template::do_register_worker(const database::rig_link& rig,
     const mining_pool::worker& worker, const mining_pool::work& share,
     const mining_pool::worker_handler& handler) NOEXCEPT
@@ -319,17 +343,40 @@ void chaser_template::do_register_worker(const database::rig_link& rig,
         return;
     }
 
+    if (share.found)
+    {
+        submit(share, BIND(set_worker, _1, _2, rig, worker, share, handler));
+        return;
+    }
+
+    set_worker(error::success, {}, rig, worker, share, handler);
+}
+
+// private
+// The worker and the share are written together.
+void chaser_template::set_worker(const code& ec,
+    const database::header_link& block, const database::rig_link& rig,
+    const mining_pool::worker& worker, const mining_pool::work& share,
+    const mining_pool::worker_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (ec)
+    {
+        handler(ec, {});
+        return;
+    }
+
     database::worker_link link{};
     database::share_link out{};
     if (!archive().rig.set_worker(link, out, rig, to_row(worker),
-        to_row(share, false)))
+        to_row(share, block)))
     {
         fault(database::error::integrity);
         handler(database::error::integrity, {});
         return;
     }
 
-    set_accepted(share, out);
+    set_accepted(share, out, !block.is_terminal());
     handler(error::success, link);
 }
 
@@ -349,14 +396,89 @@ void chaser_template::do_credit_share(const database::worker_link& worker,
     if (closed())
         return;
 
-    const auto out = archive().rig.set_share(worker, to_row(share, false));
+    if (share.found)
+    {
+        submit(share, BIND(set_share, _1, _2, worker, share));
+        return;
+    }
+
+    set_share(error::success, {}, worker, share);
+}
+
+void chaser_template::credit_share(const database::worker_link& worker,
+    const mining_pool::work& share,
+    network::result_handler&& handler) NOEXCEPT
+{
+    if (closed())
+    {
+        handler(network::error::service_stopped);
+        return;
+    }
+
+    POST(do_submit_share, worker, share, std::move(handler));
+}
+
+void chaser_template::do_submit_share(const database::worker_link& worker,
+    const mining_pool::work& share,
+    const network::result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+    {
+        handler(network::error::service_stopped);
+        return;
+    }
+
+    if (share.found)
+    {
+        submit(share, BIND(set_submitted, _1, _2, worker, share, handler));
+        return;
+    }
+
+    set_submitted(error::success, {}, worker, share, handler);
+}
+
+// private
+void chaser_template::set_share(const code& ec,
+    const database::header_link& block, const database::worker_link& worker,
+    const mining_pool::work& share) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (ec)
+        return;
+
+    const auto out = archive().rig.set_share(worker, to_row(share, block));
     if (out.is_terminal())
     {
         fault(database::error::integrity);
         return;
     }
 
-    set_accepted(share, out);
+    set_accepted(share, out, !block.is_terminal());
+}
+
+// private
+void chaser_template::set_submitted(const code& ec,
+    const database::header_link& block, const database::worker_link& worker,
+    const mining_pool::work& share,
+    const network::result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (ec)
+    {
+        handler(ec);
+        return;
+    }
+
+    const auto out = archive().rig.set_share(worker, to_row(share, block));
+    if (out.is_terminal())
+    {
+        handler(fault(database::error::integrity));
+        return;
+    }
+
+    set_accepted(share, out, !block.is_terminal());
+    handler(error::success);
 }
 
 void chaser_template::reject_share(const database::rig_link& rig) NOEXCEPT
@@ -381,33 +503,6 @@ void chaser_template::do_reject_share(const database::rig_link& rig) NOEXCEPT
 
     tally_.rejected = ceilinged_add(tally_.rejected, one);
     fire(events::share_rejected, rig.value);
-}
-
-void chaser_template::found_block(const database::worker_link& worker,
-    const mining_pool::work& block) NOEXCEPT
-{
-    if (closed())
-        return;
-
-    POST(do_found_block, worker, block);
-}
-
-void chaser_template::do_found_block(const database::worker_link& worker,
-    const mining_pool::work& block) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (closed())
-        return;
-
-    const auto out = archive().rig.set_share(worker, to_row(block, true));
-    if (out.is_terminal())
-    {
-        fault(database::error::integrity);
-        return;
-    }
-
-    tally_.blocks = ceilinged_add(tally_.blocks, one);
-    fire(events::block_found, out.value);
 }
 
 void chaser_template::deregister_rigs(
@@ -469,13 +564,111 @@ void chaser_template::do_get_tally(
 }
 
 // private
+// The block of a share built by the pool is its template with the coinbase.
+chain::view::block::cptr chaser_template::to_block(
+    const mining_pool::solution& found) const NOEXCEPT
+{
+    const auto& query = archive();
+    const auto& links = found.held->links;
+
+    data_chunk data{};
+    write::bytes::data sink{ data };
+    found.header->to_data(sink);
+    sink.write_variable(add1(links.size()));
+    sink.write_bytes(found.coinbase);
+
+    for (const auto& link: links)
+    {
+        const auto tx = query.get_wire_tx(link, true);
+        if (tx.empty())
+            return {};
+
+        sink.write_bytes(tx);
+    }
+
+    sink.flush();
+    const auto block = to_shared<chain::view::block>(std::move(data), true);
+    return block->is_valid() ? block : nullptr;
+}
+
+// private
+// A block built by the pool is valid by construction, so is a milestone.
+void chaser_template::submit(const mining_pool::work& share,
+    found_handler&& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    const auto& found = *share.found;
+    const auto built = !found.block;
+    const auto block = built ? to_block(found) : found.block;
+    if (!block)
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    organize_submitted(found.header, block, built,
+        BIND(handle_submit, _1, _2, found.header->get_hash(), built,
+            std::move(handler)));
+}
+
+// private
+void chaser_template::handle_submit(const code& ec, size_t height,
+    const hash_digest& hash, bool built,
+    const found_handler& handler) NOEXCEPT
+{
+    POST(do_submit, ec, height, hash, built, handler);
+}
+
+// private
+// A header short of minimum work is not archived, so is not a block found.
+void chaser_template::do_submit(const code& ec, size_t height,
+    const hash_digest& hash, bool built,
+    const found_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (ec)
+    {
+        if (built && ec != network::error::service_stopped)
+        {
+            LOGF("Block built invalid [" << encode_hash(hash) << ":"
+                << height << "] " << ec.message());
+            fault(database::error::integrity);
+        }
+
+        handler(ec, {});
+        return;
+    }
+
+    const auto link = archive().to_header(hash);
+    if (!link.is_terminal())
+    {
+        LOGN("Block found [" << encode_hash(hash) << ":" << height << "].");
+    }
+
+    handler(error::success, link);
+}
+
+// private
 void chaser_template::set_accepted(const mining_pool::work& share,
-    const database::share_link& link) NOEXCEPT
+    const database::share_link& link, bool found) NOEXCEPT
 {
     BC_ASSERT(stranded());
     tally_.accepted = ceilinged_add(tally_.accepted, one);
     tally_.work += chain::header::proof(share.target);
-    fire(events::share_accepted, link.value);
+    if (!found)
+    {
+        fire(events::share_accepted, link.value);
+        return;
+    }
+
+    tally_.blocks = ceilinged_add(tally_.blocks, one);
+    fire(events::block_found, link.value);
 }
 
 // private

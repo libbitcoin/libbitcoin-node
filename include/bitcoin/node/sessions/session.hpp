@@ -171,12 +171,13 @@ public:
     void credit_share(const database::worker_link& worker,
         const work& share) NOEXCEPT override;
 
+    /// Credit an accepted share to the worker, reporting its submission.
+    void credit_share(const database::worker_link& worker,
+        const work& share,
+        network::result_handler&& handler) NOEXCEPT override;
+
     /// Count a rejected share against the rig.
     void reject_share(const database::rig_link& rig) NOEXCEPT override;
-
-    /// Record a block found by the worker, once the block is archived.
-    void found_block(const database::worker_link& worker,
-        const work& block) NOEXCEPT override;
 
     /// Deregister rigs.
     void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;

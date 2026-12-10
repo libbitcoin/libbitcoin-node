@@ -33,10 +33,10 @@ enum class estimate_mode
     /// Arrivals weighted by recency, each block half of the one above it.
     geometric,
 
-    /// Arrivals at their mean over the economical window.
+    /// Mean arrivals over the economical window, a quarter block below.
     economical,
 
-    /// Arrivals at their peak over the conservative window.
+    /// Mean of the target's worst window arrivals, a half block below.
     conservative,
 
     unknown

@@ -64,10 +64,11 @@ public:
     /// Archive and associate txs of identified block. Not pooling, on calling
     /// thread, returning true with code. Pooling, on strand with compact
     /// blocks, returning false and handling code (thread safe).
-    virtual bool archive_block(code& ec,
+    bool archive_block(code& ec,
         const system::chain::view::block::cptr& block,
         const database::header_link& link, bool strong, bool bypass,
-        size_t height, bool prune, network::result_handler&& handler) NOEXCEPT;
+        size_t height, bool prune,
+        network::result_handler&& handler) NOEXCEPT override;
 
     /// Build a template of pooled txs, parents first, and its height.
     virtual void build_template(bool detailed,
@@ -396,7 +397,10 @@ private:
     // Compact the pool at its confirmed top, carrying relay marks.
     void do_compact() NOEXCEPT;
     static uint64_t arriving(const query::pool_arrivals& arrivals,
-        uint64_t rate, estimate_mode mode) NOEXCEPT;
+        uint64_t rate, size_t count, estimate_mode mode) NOEXCEPT;
+    static size_t blocks_of(size_t target, estimate_mode mode) NOEXCEPT;
+    static uint64_t room_of(uint64_t space, uint32_t room,
+        estimate_mode mode) NOEXCEPT;
 
     // Project count blocks, continuing the projection while it is held.
     bool project(size_t count) NOEXCEPT;
