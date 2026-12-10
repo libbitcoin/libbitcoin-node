@@ -88,14 +88,14 @@ uint64_t chaser_transaction::arriving(const query::pool_arrivals& arrivals,
         case estimate_mode::economical:
         {
             const auto window = economical_estimate_window;
-            const auto count = std::min(arrivals.size(), window);
-            for (size_t age{}; age < count; ++age)
+            const auto intervals = std::min(arrivals.size(), window);
+            for (size_t age{}; age < intervals; ++age)
             {
                 const auto above = algorithm::above(arrivals.at(age), rate);
                 size = ceilinged_add(size, above);
             }
 
-            return is_zero(count) ? size : floored_divide(size, count);
+            return is_zero(intervals) ? size : floored_divide(size, intervals);
         }
         case estimate_mode::conservative:
         {
