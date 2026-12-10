@@ -259,6 +259,16 @@ inline bool stored_paid(node::query& query) NOEXCEPT
         query.push_confirmed(query.to_header(block.hash()), true);
 }
 
+// The parent confirmed in block 1 and the paid spend in candidate block 2.
+inline bool stored_candidate_paid(node::query& query) NOEXCEPT
+{
+    const auto& block = paid_block();
+    const database::context context{ deployed, 2, 0 };
+    return stored_parent(query) &&
+        query.set(block, context, {}, false, true) &&
+        query.push_candidate(query.to_header(block.hash()));
+}
+
 // Block 1 of a coinbase and a spend of the parent.
 inline const chain::block& reorganized_block() NOEXCEPT
 {
@@ -727,6 +737,17 @@ struct chaser_transaction_setup_fixture
         if (!link.is_terminal())
             node_.notify(node::error::success, chases::organized{ link });
 
+        return link;
+    }
+
+    // Confirm the top candidate block and notify of it.
+    database::header_link confirm_candidate()
+    {
+        const auto link = query_.to_candidate(query_.get_top_candidate());
+        if (!query_.push_confirmed(link, true))
+            return {};
+
+        node_.notify(node::error::success, chases::organized{ link });
         return link;
     }
 
@@ -1257,6 +1278,21 @@ struct chaser_transaction_paid_setup_fixture
             config.node.pool.coinbase_weight = 3'999'348;
             config.node.pool.estimate_room = 1;
         }, stored_paid)
+    {
+    }
+};
+
+struct chaser_transaction_candidate_paid_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_candidate_paid_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+            config.node.pool.coinbase_weight = 3'999'348;
+            config.node.pool.estimate_room = 1;
+        }, stored_candidate_paid)
     {
     }
 };
