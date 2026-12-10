@@ -104,7 +104,8 @@ uint64_t chaser_transaction::arriving(const query::pool_arrivals& arrivals,
             for (size_t age{}; age < intervals; ++age)
                 sizes.at(age) = algorithm::above(arrivals.at(age), rate);
 
-            const auto worst = std::min(count, intervals);
+            const auto worst = std::min(count * conservative_estimate_worst,
+                intervals);
             const auto first = sizes.begin();
             std::partial_sort(first, std::next(first, worst),
                 std::next(first, intervals), std::greater<>{});
