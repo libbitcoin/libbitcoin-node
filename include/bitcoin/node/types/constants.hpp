@@ -34,7 +34,7 @@ constexpr size_t conservative_estimate_window = 144;
 constexpr size_t minimum_estimate_blocks = 2;
 
 /// Conservative arrivals average the worst intervals, this many per block.
-constexpr size_t conservative_estimate_worst = 8;
+constexpr size_t conservative_estimate_worst = 32;
 
 /// Block weight divisors, the share of a block left below the estimate.
 constexpr uint64_t economical_estimate_room = 4;
