@@ -121,6 +121,7 @@
     <ClCompile Include="..\..\..\..\test\test.cpp" />
     <ClCompile Include="..\..\..\..\test\types\meters.cpp" />
     <ClCompile Include="..\..\..\..\test\types\metric.cpp" />
+    <ClCompile Include="..\..\..\..\test\types\mining_event.cpp" />
     <ClCompile Include="..\..\..\..\test\types\rolling_bloom_filter.cpp" />
     <ClCompile Include="..\..\..\..\test\types\solo_spans.cpp" />
   </ItemGroup>

@@ -287,6 +287,7 @@ test_libbitcoin_node_test_SOURCES = \
     ${srcdir}/../../test/sessions/session.cpp \
     ${srcdir}/../../test/types/meters.cpp \
     ${srcdir}/../../test/types/metric.cpp \
+    ${srcdir}/../../test/types/mining_event.cpp \
     ${srcdir}/../../test/types/rolling_bloom_filter.cpp \
     ${srcdir}/../../test/types/solo_spans.cpp
 
