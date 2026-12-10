@@ -829,15 +829,15 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__conservative_farther_target__
     const auto result = submit(package({ first, second }));
     const auto confirmed = !confirm().is_terminal();
     const auto current = bumped(3);
-    const auto near = estimate(1, node::estimate_mode::conservative);
-    const auto far = estimate(2, node::estimate_mode::conservative);
+    const auto nearer = estimate(1, node::estimate_mode::conservative);
+    const auto farther = estimate(2, node::estimate_mode::conservative);
     BC_REQUIRE_EQUAL(result.first, node::error::success);
     BC_REQUIRE(confirmed);
     BC_REQUIRE(current);
-    BC_REQUIRE_EQUAL(near.first, node::error::success);
-    BC_REQUIRE_EQUAL(near.second, 32'787u);
-    BC_REQUIRE_EQUAL(far.first, node::error::success);
-    BC_REQUIRE_EQUAL(far.second, 16'394u);
+    BC_REQUIRE_EQUAL(nearer.first, node::error::success);
+    BC_REQUIRE_EQUAL(nearer.second, 32'787u);
+    BC_REQUIRE_EQUAL(farther.first, node::error::success);
+    BC_REQUIRE_EQUAL(farther.second, 16'394u);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__geometric_after_block__arrivals_fill_open_block, chaser_transaction_single_setup_fixture)
