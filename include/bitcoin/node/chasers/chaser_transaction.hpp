@@ -431,6 +431,8 @@ private:
     struct estimate_state
     {
         bool estimating{};
+        bool seeded{};
+        size_t height{};
         time_point estimated{};
         query::pool_projection projection{};
         query::pool_arrivals arrivals{};

@@ -197,9 +197,9 @@ void chaser_transaction::do_organized(header_t link) NOEXCEPT
 
     context_.top = link;
     ++generation_;
-    const auto opened = pooling_.load();
     do_bump();
-    if (opened && pooling_ && !arrive())
+    if (estimate_.seeded && context_.pool.height > estimate_.height &&
+        !arrive())
     {
         fault(database::error::integrity);
         return;

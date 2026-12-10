@@ -48,6 +48,7 @@ void chaser_transaction::do_bump() NOEXCEPT
     pooling_ = false;
     if (closed() || !is_current_chain(true))
     {
+        estimate_.seeded = false;
         if (opened)
             ++generation_;
 
@@ -96,9 +97,11 @@ void chaser_transaction::do_bump() NOEXCEPT
             query.set_pooling();
             pooling_ = true;
 
-            // Rows that arrived while the pool was closed are not in it, so
-            // arrivals are seeded from the chain.
-            if (!opened)
+            // Rows that arrived while the pool was closed or the chain was
+            // catching up are not in it, so arrivals are seeded from the
+            // chain once coalesced at pool top.
+            if (!estimate_.seeded && query.is_coalesced() &&
+                top == query.to_top_confirmed())
             {
                 const auto start = now();
                 if (!query.pool.get_block_arrivals(estimate_.arrivals, top,
@@ -108,6 +111,8 @@ void chaser_transaction::do_bump() NOEXCEPT
                     return;
                 }
 
+                estimate_.seeded = true;
+                estimate_.height = context_.pool.height;
                 fire_span(events::pool_arrivals_usecs, start);
             }
 
@@ -117,6 +122,9 @@ void chaser_transaction::do_bump() NOEXCEPT
                 do_sweep_relay();
         }
     }
+
+    if (!pooling_)
+        estimate_.seeded = false;
 
     // Opening or closing the pool changes its templates.
     if (pooling_ != opened)
@@ -238,6 +246,7 @@ bool chaser_transaction::arrive() NOEXCEPT
     if (arrivals.size() > conservative_estimate_window)
         arrivals.pop_back();
 
+    estimate_.height = context_.pool.height;
     return true;
 }
 

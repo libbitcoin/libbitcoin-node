@@ -33,9 +33,12 @@ constexpr size_t conservative_estimate_window = 144;
 /// Economical and conservative estimates target no fewer blocks.
 constexpr size_t minimum_estimate_blocks = 2;
 
+/// Conservative arrivals average the worst intervals, this many per block.
+constexpr size_t conservative_estimate_worst = 32;
+
 /// Block weight divisors, the share of a block left below the estimate.
 constexpr uint64_t economical_estimate_room = 4;
-constexpr uint64_t conservative_estimate_room = 2;
+constexpr uint64_t conservative_estimate_room = 4;
 
 /// Template builds are detailed for this long after a detailed request.
 constexpr uint32_t template_detail_seconds = 120;

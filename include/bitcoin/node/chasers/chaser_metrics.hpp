@@ -82,10 +82,9 @@ public:
 private:
     using rows_ptr = network::diagnostics::rows_ptr;
     static peers to_peers(const network::diagnostics::rows& rows) NOEXCEPT;
-    static bool handle_event(const code& ec, uint8_t event_, uint64_t value,
-        const network::logger::time& point,
-        const meters::ptr& measures) NOEXCEPT;
 
+    bool handle_event(const code& ec, uint8_t event_, uint64_t value,
+        const network::logger::time& point) NOEXCEPT;
     void do_start() NOEXCEPT;
     void do_stopping(const code& ec) NOEXCEPT;
     void do_get_measures(const measures_handler& handler) NOEXCEPT;
