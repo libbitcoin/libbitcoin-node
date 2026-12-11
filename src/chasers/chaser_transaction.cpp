@@ -344,7 +344,7 @@ pool::algorithm::totals_t chaser_transaction::block_limit() const NOEXCEPT
     constexpr auto count = variable_size(max_block_size / min_transaction_size);
     constexpr auto bytes = chain::header::serialized_size() + count;
     constexpr auto fixed = light_weight_factor * bytes;
-    const auto& settings = node_settings().pool;
+    const auto& settings = node_settings().mine;
     const auto reserved = ceilinged_add(fixed, settings.coinbase_weight);
     const auto weight = floored_subtract(max_block_weight, reserved);
     const auto bip141 = context_.pool.is_enabled(flags::bip141_rule);

@@ -59,30 +59,30 @@ public:
         const work& share, rig_handler&& handler) NOEXCEPT override;
 
     /// Register a worker of the rig, with its accepted share.
-    void register_worker(const database::rig_link& rig,
+    void register_worker(database::rig_id rig,
         const worker& worker, const work& share,
         worker_handler&& handler) NOEXCEPT override;
 
     /// Credit an accepted share to the worker.
-    void credit_share(const database::worker_link& worker,
+    void credit_share(database::worker_id worker,
         const work& share) NOEXCEPT override;
 
     /// Credit an accepted share to the worker, reporting its submission.
-    void credit_share(const database::worker_link& worker,
+    void credit_share(database::worker_id worker,
         const work& share,
         network::result_handler&& handler) NOEXCEPT override;
 
     /// Count a rejected share against the rig.
-    void reject_share(const database::rig_link& rig) NOEXCEPT override;
+    void reject_share(database::rig_id rig,
+        const std::string& worker, rejection reason) NOEXCEPT override;
 
     /// Deregister rigs.
-    void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
+    void deregister_rigs(const database::rig_ids& rigs,
+        const code& reason) NOEXCEPT override;
 
     /// The totals of the pool.
     void get_tally(tally_handler&& handler) NOEXCEPT override;
 
-    /// Lowest active rig, the count of rigs if none (thread safe).
-    virtual database::rig_link rig_frontier() const NOEXCEPT;
 
 protected:
     virtual bool handle_chase(const code& ec, event_value value) NOEXCEPT;
@@ -94,19 +94,25 @@ protected:
     virtual void do_register_rig(const registration& rig,
         const worker& worker, const work& share,
         const rig_handler& handler) NOEXCEPT;
-    virtual void do_register_worker(const database::rig_link& rig,
+    virtual void do_register_worker(database::rig_id rig,
         const worker& worker, const work& share,
         const worker_handler& handler) NOEXCEPT;
-    virtual void do_credit_share(const database::worker_link& worker,
+    virtual void do_credit_share(database::worker_id worker,
         const work& share) NOEXCEPT;
-    virtual void do_submit_share(const database::worker_link& worker,
+    virtual void do_submit_share(database::worker_id worker,
         const work& share, const network::result_handler& handler) NOEXCEPT;
-    virtual void do_reject_share(const database::rig_link& rig) NOEXCEPT;
-    virtual void do_deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
+    virtual void do_reject_share(database::rig_id rig,
+        const std::string& worker, rejection reason) NOEXCEPT;
+    virtual void do_deregister_rigs(const database::rig_ids& rigs,
+        const code& reason) NOEXCEPT;
     virtual void do_get_tally(const tally_handler& handler) NOEXCEPT;
 
     /// The chain has moved, so the template held is not of its top.
     virtual void do_moved(bool settled) NOEXCEPT;
+
+    /// A block has been organized, so the rig tables are compacted by
+    /// interval.
+    virtual void do_compact() NOEXCEPT;
 
 private:
     // The code of a share's block submission, and the block if archived.
@@ -141,20 +147,20 @@ private:
         const registration& rig, const worker& worker, const work& share,
         const rig_handler& handler) NOEXCEPT;
     void set_worker(const code& ec, const database::header_link& block,
-        const database::rig_link& rig, const worker& worker,
+        database::rig_id rig, const worker& worker,
         const work& share, const worker_handler& handler) NOEXCEPT;
     void set_share(const code& ec, const database::header_link& block,
-        const database::worker_link& worker, const work& share) NOEXCEPT;
+        database::worker_id worker, const work& share) NOEXCEPT;
     void set_submitted(const code& ec, const database::header_link& block,
-        const database::worker_link& worker, const work& share,
+        database::worker_id worker, const work& share,
         const network::result_handler& handler) NOEXCEPT;
-    void set_accepted(const work& share, const database::share_link& link,
-        bool found) NOEXCEPT;
-    void set_frontier() NOEXCEPT;
+    void set_accepted(const database::share_link& link,
+        const database::table::share::record& share,
+        database::worker_id worker,
+        const system::hash_digest& hash) NOEXCEPT;
 
     // These are thread safe.
     std::atomic<uint64_t> generation_{};
-    std::atomic<database::rig_link::integer> frontier_{};
 
     // These are protected by strand.
     block_template::cptr held_{};
@@ -167,7 +173,10 @@ private:
     bool building_{};
     bool detailed_{};
     std::chrono::steady_clock::time_point requested_{};
-    std::set<database::rig_link::integer> active_{};
+    std::set<database::rig_id> active_{};
+    database::rig_id rigs_{};
+    database::worker_id workers_{};
+    size_t organized_{};
     tally tally_{};
 };
 

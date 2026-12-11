@@ -226,43 +226,40 @@ void session::register_rig(const mining_pool::registration& rig,
     node_.register_rig(rig, worker, share, std::move(handler));
 }
 
-void session::register_worker(const database::rig_link& rig,
+void session::register_worker(database::rig_id rig,
     const mining_pool::worker& worker, const mining_pool::work& share,
     mining_pool::worker_handler&& handler) NOEXCEPT
 {
     node_.register_worker(rig, worker, share, std::move(handler));
 }
 
-void session::credit_share(const database::worker_link& worker,
+void session::credit_share(database::worker_id worker,
     const mining_pool::work& share) NOEXCEPT
 {
     node_.credit_share(worker, share);
 }
 
-void session::credit_share(const database::worker_link& worker,
+void session::credit_share(database::worker_id worker,
     const mining_pool::work& share, network::result_handler&& handler) NOEXCEPT
 {
     node_.credit_share(worker, share, std::move(handler));
 }
 
-void session::reject_share(const database::rig_link& rig) NOEXCEPT
+void session::reject_share(database::rig_id rig,
+    const std::string& worker, rejection reason) NOEXCEPT
 {
-    node_.reject_share(rig);
+    node_.reject_share(rig, worker, reason);
 }
 
-void session::deregister_rigs(const database::rig_links& rigs) NOEXCEPT
+void session::deregister_rigs(const database::rig_ids& rigs,
+    const code& reason) NOEXCEPT
 {
-    node_.deregister_rigs(rigs);
+    node_.deregister_rigs(rigs, reason);
 }
 
 void session::get_tally(mining_pool::tally_handler&& handler) NOEXCEPT
 {
     node_.get_tally(std::move(handler));
-}
-
-database::rig_link session::rig_frontier() const NOEXCEPT
-{
-    return node_.rig_frontier();
 }
 
 void session::estimate(size_t target, estimate_mode mode,

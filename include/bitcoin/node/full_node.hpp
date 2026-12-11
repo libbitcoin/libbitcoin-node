@@ -133,30 +133,30 @@ public:
         const work& share, rig_handler&& handler) NOEXCEPT override;
 
     /// Register a worker of the rig, with its accepted share.
-    void register_worker(const database::rig_link& rig,
+    void register_worker(database::rig_id rig,
         const worker& worker, const work& share,
         worker_handler&& handler) NOEXCEPT override;
 
     /// Credit an accepted share to the worker.
-    void credit_share(const database::worker_link& worker,
+    void credit_share(database::worker_id worker,
         const work& share) NOEXCEPT override;
 
     /// Credit an accepted share to the worker, reporting its submission.
-    void credit_share(const database::worker_link& worker,
+    void credit_share(database::worker_id worker,
         const work& share,
         network::result_handler&& handler) NOEXCEPT override;
 
     /// Count a rejected share against the rig.
-    void reject_share(const database::rig_link& rig) NOEXCEPT override;
+    void reject_share(database::rig_id rig,
+        const std::string& worker, rejection reason) NOEXCEPT override;
 
     /// Deregister rigs.
-    void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
+    void deregister_rigs(const database::rig_ids& rigs,
+        const code& reason) NOEXCEPT override;
 
     /// The totals of the pool.
     void get_tally(tally_handler&& handler) NOEXCEPT override;
 
-    /// Lowest active rig, the count of rigs if none (thread safe).
-    virtual database::rig_link rig_frontier() const NOEXCEPT;
 
     /// Manage download queue.
     virtual void get_hashes(map_handler&& handler) NOEXCEPT;

@@ -39,6 +39,25 @@ public:
     using transport_t = database::table::rig::transport;
     using address_kind = database::table::worker::address_kind;
 
+    /// The cause of a rejected share.
+    enum class rejection : uint8_t
+    {
+        /// Of a job that is not current.
+        stale,
+
+        /// Of a time outside that allowed.
+        time,
+
+        /// Above the share target.
+        difficulty,
+
+        /// Accepted before.
+        duplicate,
+
+        /// Not a valid header.
+        invalid
+    };
+
     /// A rig, as registered with its first accepted share.
     struct registration
     {
@@ -63,11 +82,11 @@ public:
         system::hash_digest address{};
     };
 
-    /// The links of a registered rig and its worker, and of a worker.
-    typedef std::function<void(const code&, const database::rig_link&,
-        const database::worker_link&)> rig_handler;
+    /// The ids of a registered rig and its worker, and of a worker.
+    typedef std::function<void(const code&, database::rig_id,
+        database::worker_id)> rig_handler;
     typedef std::function<void(const code&,
-        const database::worker_link&)> worker_handler;
+        database::worker_id)> worker_handler;
 
     /// The block of a share that meets the block target: that of the miner,
     /// otherwise the template and coinbase of that built by the pool.
@@ -98,6 +117,9 @@ public:
 
         /// The block of the share, if it meets the block target.
         solution::cptr found{};
+
+        /// The hash of the header of the share.
+        system::hash_digest hash{};
     };
 
     /// A share that meets the block target is submitted as its block, and is
@@ -109,23 +131,25 @@ public:
         const work& share, rig_handler&& handler) NOEXCEPT = 0;
 
     /// Register a worker of the rig, with its accepted share.
-    virtual void register_worker(const database::rig_link& rig,
+    virtual void register_worker(database::rig_id rig,
         const worker& worker, const work& share,
         worker_handler&& handler) NOEXCEPT = 0;
 
     /// Credit an accepted share to the worker.
-    virtual void credit_share(const database::worker_link& worker,
+    virtual void credit_share(database::worker_id worker,
         const work& share) NOEXCEPT = 0;
 
     /// Credit an accepted share to the worker, reporting its submission.
-    virtual void credit_share(const database::worker_link& worker,
+    virtual void credit_share(database::worker_id worker,
         const work& share, network::result_handler&& handler) NOEXCEPT = 0;
 
-    /// Count a rejected share against the rig.
-    virtual void reject_share(const database::rig_link& rig) NOEXCEPT = 0;
+    /// Count a rejected share against the rig, of the named worker if known.
+    virtual void reject_share(database::rig_id rig,
+        const std::string& worker, rejection reason) NOEXCEPT = 0;
 
-    /// Deregister rigs.
-    virtual void deregister_rigs(const database::rig_links& rigs) NOEXCEPT = 0;
+    /// Deregister rigs, for the reason their channel stopped.
+    virtual void deregister_rigs(const database::rig_ids& rigs,
+        const code& reason) NOEXCEPT = 0;
 
     /// The totals of the pool since its start.
     struct tally
