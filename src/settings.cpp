@@ -35,6 +35,7 @@ settings::transaction_pool::transaction_pool() NOEXCEPT
     estimate_room{ 1'000 },
     template_interval_seconds{ 30 },
     template_fee_increase{ 0 },
+    maximum_shares{ 1'000'000 },
     thread_priority{ true }
 {
 }

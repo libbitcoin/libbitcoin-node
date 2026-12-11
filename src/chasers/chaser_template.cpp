@@ -118,6 +118,7 @@ void chaser_template::do_moved(bool settled) NOEXCEPT
         return;
 
     ++moves_;
+    compact();
     if (settled && is_nonzero(demand_))
         build();
 }
@@ -719,6 +720,29 @@ void chaser_template::set_frontier() NOEXCEPT
     const auto count = archive().rig_records();
     frontier_.store(active_.empty() ? possible_narrow_cast<integer>(count) :
         *active_.begin(), std::memory_order_relaxed);
+}
+
+// private
+void chaser_template::compact() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    using namespace std::chrono;
+
+    bool compacted{};
+    const auto start = steady_clock::now();
+    const size_t limit_ = node_settings().pool.maximum_shares;
+    if (!archive().rig.compact(compacted, limit_))
+    {
+        fault(database::error::integrity);
+        return;
+    }
+
+    if (!compacted)
+        return;
+
+    set_frontier();
+    const auto span = duration_cast<microseconds>(steady_clock::now() - start);
+    fire(events::rig_compaction_usecs, limit<size_t>(span.count()));
 }
 
 // build

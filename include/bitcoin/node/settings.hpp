@@ -47,6 +47,7 @@ public:
         uint32_t estimate_room;
         uint16_t template_interval_seconds;
         uint64_t template_fee_increase;
+        uint32_t maximum_shares;
         bool thread_priority;
 
         /// Helpers.

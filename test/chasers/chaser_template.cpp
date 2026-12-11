@@ -410,6 +410,26 @@ struct chaser_template_setup_fixture
         });
     }
 
+    // Notify of a block, returning once the pool has compacted its rigs.
+    void compact()
+    {
+        constexpr auto mask = bit_right<uint64_t>(events::rig_compaction_usecs);
+        const auto interest = emplace_shared<network::logger::interest>(
+            log_, mask, network::logger::topic::events);
+
+        const auto done = emplace_shared<std::promise<bool>>();
+        log_.subscribe_events(interest, [keep = interest, done](
+            const code& ec, uint8_t, const auto&, const auto&) NOEXCEPT
+        {
+            done->set_value(!ec);
+            return false;
+        });
+
+        node_.notify(node::error::success,
+            node::chases::organized{ node::header_t{ 0 } });
+        done->get_future().get();
+    }
+
     // The pool events fired since listening, once the pool has settled.
     pool_events heard()
     {
@@ -818,6 +838,39 @@ BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__registered__inactive)
     drop({ link.value });
     BC_REQUIRE(query_.rig.is_written_rig(link));
     BC_REQUIRE(!query_.rig.is_active_rig(link));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__compact__no_rig_active__rows_dropped)
+{
+    const auto link = std::get<1>(enroll());
+    drop({ link.value });
+    compact();
+    BC_REQUIRE_EQUAL(query_.rig_records(), 0u);
+    BC_REQUIRE_EQUAL(query_.share_records(), 0u);
+    BC_REQUIRE_EQUAL(node_.rig_frontier(), 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__compact__inactive_above_active__active_kept)
+{
+    const auto first = std::get<1>(enroll());
+    const auto second = std::get<1>(enroll());
+    drop({ second.value });
+    compact();
+    BC_REQUIRE_EQUAL(query_.rig_records(), 1u);
+    BC_REQUIRE_EQUAL(query_.share_records(), 1u);
+    BC_REQUIRE(query_.rig.is_active_rig(first));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__compact__inactive_below_active__links_kept)
+{
+    const auto first = std::get<1>(enroll());
+    const auto second = std::get<1>(enroll());
+    drop({ first.value });
+    compact();
+    BC_REQUIRE_EQUAL(query_.rig_records(), 2u);
+    BC_REQUIRE_EQUAL(query_.share_records(), 1u);
+    BC_REQUIRE(query_.rig.is_active_rig(second));
+    BC_REQUIRE_EQUAL(node_.rig_frontier(), second.value);
 }
 
 BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__many__all_inactive)

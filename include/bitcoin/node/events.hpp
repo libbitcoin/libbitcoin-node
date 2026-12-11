@@ -93,6 +93,9 @@ enum events : uint8_t
     pool_compaction_usecs,  // pool compaction timespan in microseconds.
     pool_arrivals_usecs,    // arrivals seed timespan in microseconds.
 
+    /// Mining pool timespans.
+    rig_compaction_usecs,   // rig compaction timespan in microseconds.
+
     unknown
 };
 

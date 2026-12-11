@@ -157,6 +157,7 @@ private:
         const database::worker_link& worker,
         const system::hash_digest& hash) NOEXCEPT;
     void set_frontier() NOEXCEPT;
+    void compact() NOEXCEPT;
 
     // These are thread safe.
     std::atomic<uint64_t> generation_{};
