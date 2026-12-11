@@ -940,7 +940,7 @@ struct chaser_transaction_setup_fixture
 
         // The handler holds the interest, released with the subscription.
         log_.subscribe_events(interest, [=, held = interest](const code& ec,
-            uint8_t event_, uint64_t value, const auto&) NOEXCEPT
+            uint8_t event_, const auto& value, const auto&) NOEXCEPT
         {
             if (ec)
             {
@@ -955,7 +955,8 @@ struct chaser_transaction_setup_fixture
             }
 
             if (event_ == event)
-                shared->values.push_back(value);
+                shared->values.push_back(
+                    network::logger::to_integer(value));
 
             return true;
         });

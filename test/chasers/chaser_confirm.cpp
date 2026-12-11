@@ -460,7 +460,7 @@ public:
 
         // The handler holds the interest, released with the subscription.
         log.subscribe_events(interest, [held = interest, state = state_](
-            const code& ec, uint8_t event_, uint64_t, const auto&) NOEXCEPT
+            const code& ec, uint8_t event_, const auto&, const auto&) NOEXCEPT
         {
             if (ec)
             {

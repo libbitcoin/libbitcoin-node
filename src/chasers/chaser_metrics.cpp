@@ -84,12 +84,12 @@ void chaser_metrics::do_start() NOEXCEPT
 
 // private
 bool chaser_metrics::handle_event(const code& ec, uint8_t event_,
-    uint64_t value, const logger::time&) NOEXCEPT
+    const logger::event_value& value, const logger::time&) NOEXCEPT
 {
     if (ec)
         return false;
 
-    meters_->accumulate(event_, value);
+    meters_->accumulate(event_, logger::to_integer(value));
     return true;
 }
 

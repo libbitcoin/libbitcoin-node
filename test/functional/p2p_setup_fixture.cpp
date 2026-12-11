@@ -175,12 +175,13 @@ uint64_t p2p_setup_fixture::fired_value(uint8_t event,
 
     // The handler holds the interest, released with the subscription.
     log_.subscribe_events(interest, [=, held = interest](const code& ec,
-        uint8_t event_, uint64_t value_, const auto&) NOEXCEPT
+        uint8_t event_, const auto& value_, const auto&) NOEXCEPT
     {
         if (!ec && event_ != event)
             return true;
 
-        value->set_value(ec ? max_uint64 : value_);
+        value->set_value(ec ? max_uint64 :
+            network::logger::to_integer(value_));
         return false;
     });
 
