@@ -270,6 +270,180 @@ static const chain::blocks& validate_matured()
     return instance;
 }
 
+constexpr shrincs128::secret_t validate_shrincs_secret{ 0x42 };
+constexpr uint32_t validate_taproot_rules =
+    chain::flags::bip141_rule | chain::flags::bip143_rule |
+    chain::flags::bip341_rule | chain::flags::bip342_rule;
+constexpr uint32_t validate_shrincs_rules =
+    validate_taproot_rules | chain::flags::bip360_rule |
+    chain::flags::bip_csmux_rule | chain::flags::bip_panic_rule;
+
+// push(flag, key) op_checksig
+static const chain::script& validate_shrincs_leaf()
+{
+    using namespace chain;
+    static const auto key = build_chunk(
+    {
+        data_chunk{ to_value(key_version::shrincs) },
+        shrincs128::to_public(validate_shrincs_secret)
+    });
+
+    static const script instance
+    {
+        operations{ { key, true }, { opcode::checksig } }
+    };
+
+    return instance;
+}
+
+static const hash_digest& validate_shrincs_leaf_hash()
+{
+    static const auto instance = chain::taproot::leaf_hash(
+        chain::csmux_leaf_version, validate_shrincs_leaf());
+
+    return instance;
+}
+
+static const hashes& validate_shrincs_path()
+{
+    static const hashes instance{ null_hash };
+    return instance;
+}
+
+// Pay to merkle root of shrincs leaf and its sibling.
+static chain::transaction validate_merkle_root_funding()
+{
+    using namespace chain;
+    const auto root = taproot::merkle_root(validate_shrincs_leaf_hash(),
+        validate_shrincs_path());
+    const point null{ null_hash, point::null_index };
+    const script tagged{ data_chunk{ 0x01, 11 }, false };
+    const script pay{ script::to_pay_witness_merkle_root_pattern(root) };
+    const input in{ null, tagged, max_uint32 };
+    return { 1u, inputs{ in }, outputs{ { validate_subsidy, pay } }, 0u };
+}
+
+// Stateless signature of leaf spend, with sighash byte.
+static const data_chunk& validate_endorsement()
+{
+    static const auto instance = []()
+    {
+        using namespace chain;
+        const auto funding = validate_merkle_root_funding();
+        const point prevout{ funding.hash(false), 0 };
+        const script op_true{ data_chunk{ 0x51 }, false };
+        const input in{ prevout, script{}, max_uint32 };
+        const outputs outs{ { validate_subsidy, op_true } };
+        const transaction tx{ 1u, inputs{ in }, outs, 0u };
+        const auto& ins = *tx.inputs_ptr();
+        ins.front()->prevout = funding.outputs_ptr()->front();
+
+        hash_digest hash{};
+        shrincs128::stateless_t signature{};
+        const auto& secret = validate_shrincs_secret;
+        const auto leaf = to_shared(validate_shrincs_leaf_hash());
+        if (!tx.signature_hash(hash, ins.begin(), validate_shrincs_leaf(),
+                validate_subsidy, leaf, script_version::merkle_root,
+                coverage::hash_all, validate_shrincs_rules,
+                key_version::shrincs) ||
+            !shrincs128::sign(signature, secret,
+                shrincs128::to_public(secret), hash,
+                shrincs_tapscript_context))
+            return data_chunk{};
+
+        return build_chunk({ signature, data_chunk{ coverage::hash_all } });
+    }();
+
+    return instance;
+}
+
+static chain::transaction validate_endorsed(const data_chunk& endorsement)
+{
+    using namespace chain;
+    const auto funding = validate_merkle_root_funding();
+    const point prevout{ funding.hash(false), 0 };
+    const script op_true{ data_chunk{ 0x51 }, false };
+    const witness spender
+    {
+        data_stack
+        {
+            endorsement,
+            validate_shrincs_leaf().to_data(false),
+            taproot::control_block(csmux_leaf_version,
+                validate_shrincs_path())
+        }
+    };
+    const input in{ prevout, script{}, spender, max_uint32 };
+    const outputs outs{ { validate_subsidy, op_true } };
+    return { 1u, inputs{ in }, outs, 0u };
+}
+
+// Coinbase committed to witness of one other transaction.
+static chain::transaction validate_committed(uint8_t tag,
+    const chain::transaction& spend)
+{
+    using namespace chain;
+    const auto root = sha256::merkle_root({ null_hash, spend.hash(true) });
+    const auto commitment = sha256::double_hash(root, null_hash);
+    const auto head = to_big_endian(witness_head);
+    const point null{ null_hash, point::null_index };
+    const script tagged{ data_chunk{ 0x01, tag }, false };
+    const script op_true{ data_chunk{ 0x51 }, false };
+    const script committed
+    {
+        operations
+        {
+            { opcode::op_return },
+            { build_chunk({ head, commitment }), true }
+        }
+    };
+    const witness reserved{ data_stack{ to_chunk(null_hash) } };
+    const input in{ null, tagged, reserved, max_uint32 };
+    const outputs outs{ { validate_subsidy, op_true }, { 0, committed } };
+    return { 1u, inputs{ in }, outs, 0u };
+}
+
+// Pay to merkle root at height 1, spent at maturity (height 101).
+static chain::blocks validate_merkle_root_chain(const data_chunk& endorsement)
+{
+    const auto funding = validate_merkle_root_funding();
+    const auto& genesis = validate_genesis();
+    chain::blocks blocks{ validate_block(genesis, 1, { funding }) };
+    for (uint32_t height = 2; height <= 100; ++height)
+    {
+        const auto tag = possible_narrow_cast<uint8_t>(height + 100u);
+        const auto coinbase = validate_coinbase(tag, validate_subsidy);
+        const auto& parent = blocks.back();
+        blocks.push_back(validate_block(parent, height, { coinbase }));
+    }
+
+    const auto spend = validate_endorsed(endorsement);
+    const auto coinbase = validate_committed(201, spend);
+    const auto& parent = blocks.back();
+    blocks.push_back(validate_block(parent, 101, { coinbase, spend }));
+    return blocks;
+}
+
+static const chain::blocks& validate_endorsed_chain()
+{
+    static const auto instance = validate_merkle_root_chain(
+        validate_endorsement());
+
+    return instance;
+}
+
+static const chain::blocks& validate_unendorsed_chain()
+{
+    static const auto instance = []()
+    {
+        auto endorsement = validate_endorsement();
+        endorsement.at(zero) = bit_not(endorsement.at(zero));
+        return validate_merkle_root_chain(endorsement);
+    }();
+
+    return instance;
+}
+
 static bool validate_store(node::query& query, const chain::block& block,
     uint32_t height)
 {
@@ -408,6 +582,41 @@ static bool validate_matured_popped(node::query& query)
     const auto& top = validate_matured().back();
     return query.set_block_unknown(query.to_header(top.hash())) &&
         query.set_block_confirmable(query.to_header(top.hash()));
+}
+
+static bool validate_flagged_candidates(node::query& query,
+    const chain::blocks& blocks, uint32_t flags)
+{
+    uint32_t height{};
+    const auto& genesis = validate_genesis().header();
+    for (const auto& block: blocks)
+    {
+        const database::context context{ flags, ++height, genesis.timestamp() };
+        const auto work = genesis.proof() * add1(height);
+        if (!query.set(block, context, work, false, false) ||
+            !query.push_candidate(query.to_header(block.hash())))
+            return false;
+    }
+
+    return true;
+}
+
+static bool validate_endorsed_candidates(node::query& query)
+{
+    return validate_flagged_candidates(query, validate_endorsed_chain(),
+        validate_shrincs_rules);
+}
+
+static bool validate_unendorsed_candidates(node::query& query)
+{
+    return validate_flagged_candidates(query, validate_unendorsed_chain(),
+        validate_shrincs_rules);
+}
+
+static bool validate_inactive_candidates(node::query& query)
+{
+    return validate_flagged_candidates(query, validate_unendorsed_chain(),
+        validate_taproot_rules);
 }
 
 static bool validate_silent_candidates(node::query& query)
@@ -758,6 +967,36 @@ struct validate_silent_fixture
     }
 };
 
+struct validate_endorsed_fixture
+  : validate_setup_fixture
+{
+    validate_endorsed_fixture()
+      : validate_setup_fixture(validate_endorsed_candidates,
+            validate_uncheckpointed)
+    {
+    }
+};
+
+struct validate_unendorsed_fixture
+  : validate_setup_fixture
+{
+    validate_unendorsed_fixture()
+      : validate_setup_fixture(validate_unendorsed_candidates,
+            validate_uncheckpointed)
+    {
+    }
+};
+
+struct validate_inactive_fixture
+  : validate_setup_fixture
+{
+    validate_inactive_fixture()
+      : validate_setup_fixture(validate_inactive_candidates,
+            validate_uncheckpointed)
+    {
+    }
+};
+
 struct validate_scanned_fixture
   : validate_setup_fixture
 {
@@ -977,6 +1216,23 @@ BC_FIXTURE_TEST_CASE(chaser_validate__start__popped_confirmables__confirmed_with
     BC_REQUIRE(stated(validate_matured().back(), database::is_validated));
     BC_REQUIRE(!query_.is_cached_prevouts(query_.to_header(validate_matured().back().hash())));
     BC_REQUIRE(!query_.is_cached_prevouts(query_.to_header(validate_matured().at(99).hash())));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__bip360_shrincs_spend__confirmed, validate_endorsed_fixture)
+{
+    BC_REQUIRE(confirmed(101));
+    BC_REQUIRE(stated(validate_endorsed_chain().back(), database::is_confirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__bip360_invalid_shrincs_spend__unconfirmable, validate_unendorsed_fixture)
+{
+    BC_REQUIRE(stated(validate_unendorsed_chain().back(), database::is_unconfirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__bip360_inactive_invalid_shrincs_spend__confirmed, validate_inactive_fixture)
+{
+    BC_REQUIRE(confirmed(101));
+    BC_REQUIRE(stated(validate_unendorsed_chain().back(), database::is_confirmable));
 }
 
 BC_FIXTURE_TEST_CASE(chaser_validate__process_batch__residual_commit_during_drain__drained, validate_noncandidates_fixture)
