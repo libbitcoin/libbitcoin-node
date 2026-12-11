@@ -139,6 +139,36 @@ BC_AUTO_TEST_CASE(mining_event__to_text__valid_multibyte__unchanged)
     BC_REQUIRE_EQUAL(mining_event::to_text(data_chunk{ 0xe2, 0x82, 0xac }), "\xe2\x82\xac");
 }
 
+BC_AUTO_TEST_CASE(mining_event__to_text__valid_two_and_four_byte__unchanged)
+{
+    BC_REQUIRE_EQUAL(mining_event::to_text(data_chunk{ 0xc3, 0xa9, 0xf0, 0x9f, 0x98, 0x80 }), "\xc3\xa9\xf0\x9f\x98\x80");
+}
+
+BC_AUTO_TEST_CASE(mining_event__to_text__overlong_three_byte__each_byte_replaced)
+{
+    BC_REQUIRE_EQUAL(mining_event::to_text(data_chunk{ 0xe0, 0x80, 0xaf }), "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd");
+}
+
+BC_AUTO_TEST_CASE(mining_event__to_text__surrogate__each_byte_replaced)
+{
+    BC_REQUIRE_EQUAL(mining_event::to_text(data_chunk{ 0xed, 0xa0, 0x80 }), "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd");
+}
+
+BC_AUTO_TEST_CASE(mining_event__to_text__overlong_four_byte__each_byte_replaced)
+{
+    BC_REQUIRE_EQUAL(mining_event::to_text(data_chunk{ 0xf0, 0x80, 0x80, 0x80 }), "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd");
+}
+
+BC_AUTO_TEST_CASE(mining_event__to_text__above_maximum_code_point__each_byte_replaced)
+{
+    BC_REQUIRE_EQUAL(mining_event::to_text(data_chunk{ 0xf4, 0x90, 0x80, 0x80 }), "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd");
+}
+
+BC_AUTO_TEST_CASE(mining_event__to_text__truncated_four_byte__replaced_once)
+{
+    BC_REQUIRE_EQUAL(mining_event::to_text(data_chunk{ 0xf0, 0x9f, 0x98, 'a' }), "\xef\xbf\xbd" "a");
+}
+
 // to_difficulty
 
 BC_AUTO_TEST_CASE(mining_event__to_difficulty__difficulty_one_target__one)

@@ -137,14 +137,16 @@ struct chaser_template_setup_fixture
     }
 
     inline chaser_template_setup_fixture(uint64_t increase=zero,
-        const initializer& setup=stored_parent)
+        const initializer& setup=stored_parent, uint32_t shares=max_uint32,
+        uint16_t blocks=1)
       : p2p_setup_fixture(setup, [=](configuration& config)
         {
             using deployment = chain::chain_state::deployment;
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
             config.node.mine.template_fee_increase = increase;
-            config.node.mine.compactor_blocks = 1;
+            config.node.mine.maximum_shares = shares;
+            config.node.mine.compactor_blocks = blocks;
             constexpr auto always = deployment::always_active;
             config.bitcoin.bip9_bit0_deployment.start = always;
         })
@@ -432,6 +434,17 @@ struct chaser_template_setup_fixture
         done->get_future().get();
     }
 
+    // Notify of a block, returning once the pool has handled it.
+    void organize()
+    {
+        node_.notify(node::error::success,
+            node::chases::organized{ node::header_t{ 0 } });
+
+        // The node has notified the pool once its next subscription is made.
+        subscribe();
+        tallied();
+    }
+
     // The pool events fired since listening, once the pool has settled.
     pool_events heard()
     {
@@ -531,6 +544,36 @@ struct chaser_template_genesis_setup_fixture
 {
     inline chaser_template_genesis_setup_fixture()
       : chaser_template_setup_fixture(zero, {})
+    {
+    }
+};
+
+// Rig tables keep the newest two shares.
+struct chaser_template_trim_setup_fixture
+  : chaser_template_setup_fixture
+{
+    inline chaser_template_trim_setup_fixture()
+      : chaser_template_setup_fixture(zero, stored_parent, 2)
+    {
+    }
+};
+
+// Rig tables are compacted every second block.
+struct chaser_template_interval_setup_fixture
+  : chaser_template_setup_fixture
+{
+    inline chaser_template_interval_setup_fixture()
+      : chaser_template_setup_fixture(zero, stored_parent, max_uint32, 2)
+    {
+    }
+};
+
+// Rig tables are never compacted.
+struct chaser_template_uncompacted_setup_fixture
+  : chaser_template_setup_fixture
+{
+    inline chaser_template_uncompacted_setup_fixture()
+      : chaser_template_setup_fixture(zero, stored_parent, max_uint32, 0)
     {
     }
 };
@@ -917,6 +960,56 @@ BC_AUTO_TEST_CASE(chaser_template__compact__inactive_below_active__active_moved_
     BC_REQUIRE(query_.rig.is_active_rig(at(second)));
 }
 
+BC_FIXTURE_TEST_CASE(chaser_template__compact__shares_above_maximum__newest_kept, chaser_template_trim_setup_fixture)
+{
+    const auto first = std::get<2>(enroll({ 1, 0, false, false }));
+    credit(first, { 2, 0, false, false });
+    credit(first, { 3, 0, false, false });
+    organize();
+    const auto links = shares(first);
+    BC_REQUIRE_EQUAL(links.size(), 2u);
+    BC_REQUIRE_EQUAL(share(links.front()).target, 3u);
+    BC_REQUIRE_EQUAL(share(links.back()).target, 2u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_template__compact__first_block_of_interval__rows_kept, chaser_template_interval_setup_fixture)
+{
+    const auto link = std::get<1>(enroll());
+    drop({ link });
+    organize();
+    BC_REQUIRE_EQUAL(query_.rig_records(), 1u);
+    BC_REQUIRE_EQUAL(query_.share_records(), 1u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_template__compact__last_block_of_interval__rows_dropped, chaser_template_interval_setup_fixture)
+{
+    const auto link = std::get<1>(enroll());
+    drop({ link });
+    organize();
+    organize();
+    BC_REQUIRE_EQUAL(query_.rig_records(), 0u);
+    BC_REQUIRE_EQUAL(query_.share_records(), 0u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_template__compact__zero_interval__rows_kept, chaser_template_uncompacted_setup_fixture)
+{
+    const auto link = std::get<1>(enroll());
+    drop({ link });
+    organize();
+    BC_REQUIRE_EQUAL(query_.rig_records(), 1u);
+    BC_REQUIRE_EQUAL(query_.share_records(), 1u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__demand_template__settled__template_built)
+{
+    node_.demand_template(true);
+    node_.notify(node::error::success, node::chases::block_settled{ node::header_t{ 0 } });
+    node::chases::template_ event{};
+    const auto built = await(event);
+    BC_REQUIRE(built);
+    BC_REQUIRE_EQUAL(event.height, 2u);
+}
+
 BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__many__all_inactive)
 {
     const auto first = std::get<1>(enroll());
@@ -1072,6 +1165,16 @@ BC_AUTO_TEST_CASE(chaser_template__register_worker__miner_block__block_row_of_ar
     BC_REQUIRE_EQUAL(ec, node::error::success);
     BC_REQUIRE_EQUAL(row.header_fk, archived());
     BC_REQUIRE_EQUAL(row.outcome_, database::table::share::block | database::table::share::miner_built);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__register_worker__miner_block_of_other_header__code_without_worker)
+{
+    const auto rig = std::get<1>(enroll());
+    const auto [ec, worker] = join(rig, to_worker("second"), mined(parent_block().header()));
+    BC_REQUIRE(ec);
+    BC_REQUIRE_EQUAL(worker, 0u);
+    BC_REQUIRE_EQUAL(query_.worker_records(), 1u);
+    BC_REQUIRE_EQUAL(query_.share_records(), 1u);
 }
 
 BC_AUTO_TEST_CASE(chaser_template__credit_share__miner_block__found_share_is_block_row)
