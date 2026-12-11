@@ -97,15 +97,43 @@ struct full_node_setup_fixture
         closed_ = true;
     }
 
-    /// The code and inbound peers of the measures last collected.
-    std::pair<code, size_t> measured()
+    using snapshot_result = std::pair<code, chaser_metrics::snapshot_cptr>;
+
+    /// The code and snapshot of a collection now.
+    snapshot_result collected()
     {
-        std::promise<std::pair<code, size_t>> promise{};
-        node_.get_measures([&](const code& ec,
-            const chaser_metrics::peers& peers,
-            const chaser_metrics::totals&) NOEXCEPT
+        std::promise<snapshot_result> promise{};
+        node_.collect_metrics([&](const code& ec,
+            const chaser_metrics::snapshot_cptr& snapshot) NOEXCEPT
         {
-            promise.set_value({ ec, peers.inbound });
+            promise.set_value({ ec, snapshot });
+        });
+
+        return promise.get_future().get();
+    }
+
+    /// The code and latest snapshot.
+    snapshot_result latest()
+    {
+        std::promise<snapshot_result> promise{};
+        node_.get_snapshot([&](const code& ec,
+            const chaser_metrics::snapshot_cptr& snapshot) NOEXCEPT
+        {
+            promise.set_value({ ec, snapshot });
+        });
+
+        return promise.get_future().get();
+    }
+
+    /// The code and numbered snapshot.
+    snapshot_result numbered(uint64_t number)
+    {
+        std::promise<snapshot_result> promise{};
+        node_.get_snapshots(number, [&](const code& ec,
+            const chaser_metrics::snapshot_cptr&,
+            const chaser_metrics::snapshot_cptr& snapshot) NOEXCEPT
+        {
+            promise.set_value({ ec, snapshot });
         });
 
         return promise.get_future().get();
@@ -159,6 +187,18 @@ protected:
 
 private:
     bool closed_{};
+};
+
+struct full_node_metrics_setup_fixture
+  : full_node_setup_fixture
+{
+    inline full_node_metrics_setup_fixture()
+      : full_node_setup_fixture([](configuration& config)
+        {
+            config.node.metrics.enabled = true;
+        })
+    {
+    }
 };
 
 struct full_node_current_setup_fixture
@@ -556,21 +596,59 @@ BC_AUTO_TEST_CASE(full_node__is_recent__genesis__false)
     BC_REQUIRE(!node_.is_recent());
 }
 
-BC_AUTO_TEST_CASE(full_node__get_measures__started_without_peers__success_no_peers)
+BC_AUTO_TEST_CASE(full_node__collect_metrics__disabled__success_null)
 {
     BC_REQUIRE(initialize());
     BC_REQUIRE(!start());
-    const auto [ec, inbound] = measured();
-    BC_REQUIRE(!ec);
-    BC_REQUIRE_EQUAL(inbound, 0u);
+    const auto [collect_ec, collect] = collected();
+    const auto [latest_ec, last] = latest();
+    BC_REQUIRE(!collect_ec);
+    BC_REQUIRE(!collect);
+    BC_REQUIRE(!latest_ec);
+    BC_REQUIRE(!last);
 }
 
-BC_AUTO_TEST_CASE(full_node__get_measures__closed__service_stopped)
+BC_AUTO_TEST_CASE(full_node__collect_metrics__closed__service_stopped)
 {
     BC_REQUIRE(initialize());
     BC_REQUIRE(!start());
     close();
-    BC_REQUIRE_EQUAL(measured().first, network::error::service_stopped);
+    BC_REQUIRE_EQUAL(collected().first, network::error::service_stopped);
+    BC_REQUIRE_EQUAL(latest().first, network::error::service_stopped);
+    BC_REQUIRE_EQUAL(numbered(1).first, network::error::service_stopped);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(full_node_metrics_tests, full_node_metrics_setup_fixture)
+
+BC_AUTO_TEST_CASE(full_node__collect_metrics__started_without_peers__snapshot_retained)
+{
+    BC_REQUIRE(initialize());
+    BC_REQUIRE(!start());
+    const auto [collect_ec, collect] = collected();
+    const auto [latest_ec, last] = latest();
+    const auto [numbered_ec, number] = numbered(collect->number);
+    BC_REQUIRE(!collect_ec);
+    BC_REQUIRE(!latest_ec);
+    BC_REQUIRE(!numbered_ec);
+    BC_REQUIRE(last);
+    BC_REQUIRE_GE(last->number, collect->number);
+    BC_REQUIRE_EQUAL(number, collect);
+    BC_REQUIRE_EQUAL(collect->active.inbound, 0u);
+    BC_REQUIRE_EQUAL(collect->chain.confirmed, 0u);
+    BC_REQUIRE(collect->services.empty());
+}
+
+BC_AUTO_TEST_CASE(full_node__get_snapshots__unretained_number__null)
+{
+    BC_REQUIRE(initialize());
+    BC_REQUIRE(!start());
+    const auto [collect_ec, collect] = collected();
+    const auto [numbered_ec, number] = numbered(zero);
+    BC_REQUIRE(!collect_ec);
+    BC_REQUIRE(!numbered_ec);
+    BC_REQUIRE(!number);
 }
 
 BC_AUTO_TEST_SUITE_END()

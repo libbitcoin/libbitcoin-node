@@ -214,8 +214,10 @@ BC_AUTO_TEST_CASE(settings__metrics__default__expected)
     BC_REQUIRE(!metrics.enabled);
     BC_REQUIRE_EQUAL(metrics.diagnostics_seconds, 60_u16);
     BC_REQUIRE_EQUAL(metrics.totals_seconds, 10_u16);
+    BC_REQUIRE_EQUAL(metrics.retention_seconds, 600_u16);
     BC_REQUIRE(metrics.diagnostics() == steady_clock::duration(seconds(60)));
     BC_REQUIRE(metrics.totals() == steady_clock::duration(seconds(10)));
+    BC_REQUIRE(metrics.retention() == steady_clock::duration(seconds(600)));
 }
 
 // [pool]

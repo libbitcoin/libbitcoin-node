@@ -122,7 +122,19 @@ const meters::ptr& chaser_metrics::get_meters() const NOEXCEPT
     return meters_;
 }
 
-void chaser_metrics::get_measures(measures_handler&& handler) NOEXCEPT
+void chaser_metrics::get_snapshot(snapshot_handler&& handler) NOEXCEPT
+{
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    POST(do_get_snapshot, std::move(handler));
+}
+
+void chaser_metrics::get_snapshots(uint64_t number,
+    snapshots_handler&& handler) NOEXCEPT
 {
     if (closed())
     {
@@ -130,12 +142,38 @@ void chaser_metrics::get_measures(measures_handler&& handler) NOEXCEPT
         return;
     }
 
-    POST(do_get_measures, std::move(handler));
+    POST(do_get_snapshots, number, std::move(handler));
+}
+
+void chaser_metrics::collect(snapshot_handler&& handler) NOEXCEPT
+{
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    POST(do_collect, std::move(handler));
 }
 
 // private
-void chaser_metrics::do_get_measures(
-    const measures_handler& handler) NOEXCEPT
+void chaser_metrics::do_get_snapshot(const snapshot_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    handler(error::success,
+        snapshots_.empty() ? snapshot_cptr{} : snapshots_.back().second);
+}
+
+// private
+// Numbers are consecutive, so the numbered snapshot is found by offset.
+void chaser_metrics::do_get_snapshots(uint64_t number,
+    const snapshots_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (closed())
@@ -144,10 +182,45 @@ void chaser_metrics::do_get_measures(
         return;
     }
 
-    handler(error::success, peers_, totals_);
+    if (snapshots_.empty())
+    {
+        handler(error::success, {}, {});
+        return;
+    }
+
+    snapshot_cptr numbered{};
+    const auto first = snapshots_.front().second->number;
+    if (number >= first)
+    {
+        const auto offset = number - first;
+        if (offset < snapshots_.size())
+            numbered = snapshots_.at(possible_narrow_cast<size_t>(offset))
+                .second;
+    }
+
+    handler(error::success, snapshots_.back().second, numbered);
 }
 
-// diagnostics
+// private
+void chaser_metrics::do_collect(const snapshot_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (!settings_.enabled)
+    {
+        handler(error::success, {});
+        return;
+    }
+
+    start_round(handler);
+}
+
+// collection
 // ----------------------------------------------------------------------------
 
 // private
@@ -164,15 +237,22 @@ void chaser_metrics::handle_diagnostics(const code& ec) NOEXCEPT
         return;
     }
 
-    // The round completes when the last channel releases the message.
+    start_round({});
+    diagnostics_timer_->start(BIND(handle_diagnostics, _1));
+}
+
+// private
+// The round completes when the last channel releases the message.
+void chaser_metrics::start_round(const snapshot_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
     const auto rows = to_shared<diagnostics::rows>();
     const auto complete = emplace_shared<diagnostics::race>(
-        BIND(handle_captured, _1, rows));
+        BIND(handle_captured, _1, rows, handler));
 
     broadcast(to_shared<diagnostics>(complete, BIND(handle_row, _1, rows),
         diagnostics::target::all));
-
-    diagnostics_timer_->start(BIND(handle_diagnostics, _1));
 }
 
 // private
@@ -191,16 +271,196 @@ void chaser_metrics::do_add_row(const diagnostics::row& row,
 }
 
 // private
-void chaser_metrics::handle_captured(const code&, const rows_ptr& rows) NOEXCEPT
+void chaser_metrics::handle_captured(const code&, const rows_ptr& rows,
+    const snapshot_handler& handler) NOEXCEPT
 {
-    POST(do_captured, rows);
+    POST(do_captured, rows, handler);
 }
 
 // private
-void chaser_metrics::do_captured(const rows_ptr& rows) NOEXCEPT
+void chaser_metrics::do_captured(const rows_ptr& rows,
+    const snapshot_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    peers_ = to_peers(*rows);
+
+    const auto out = emplace_shared<snapshot>();
+    out->active = to_peers(*rows);
+    out->network = totals_;
+    estimate_fees(zero, out, handler);
+}
+
+// private
+// Each estimate is obtained in turn, then the pool tally.
+void chaser_metrics::estimate_fees(size_t index, const snapshot_ptr& out,
+    const snapshot_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (index == targets.size())
+    {
+        get_tally(BIND(handle_tally, _1, _2, out, handler));
+        return;
+    }
+
+    estimate(targets.at(index), estimate_mode::basic,
+        BIND(handle_estimate, _1, _2, index, out, handler));
+}
+
+// private
+void chaser_metrics::handle_estimate(const code& ec, uint64_t rate,
+    size_t index, const snapshot_ptr& out,
+    const snapshot_handler& handler) NOEXCEPT
+{
+    POST(do_estimate, ec, rate, index, out, handler);
+}
+
+// private
+void chaser_metrics::do_estimate(const code& ec, uint64_t rate, size_t index,
+    const snapshot_ptr& out, const snapshot_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+    {
+        if (handler) handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (!ec)
+        out->rates.at(index) = rate;
+
+    estimate_fees(add1(index), out, handler);
+}
+
+// private
+void chaser_metrics::handle_tally(const code& ec,
+    const mining_pool::tally& tally, const snapshot_ptr& out,
+    const snapshot_handler& handler) NOEXCEPT
+{
+    POST(do_tally, ec, tally, out, handler);
+}
+
+// private
+void chaser_metrics::do_tally(const code& ec, const mining_pool::tally& tally,
+    const snapshot_ptr& out, const snapshot_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+    {
+        if (handler) handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (ec)
+    {
+        if (handler) handler(ec, {});
+        return;
+    }
+
+    out->tally = tally;
+    do_snapshot(out, handler);
+}
+
+// private
+void chaser_metrics::do_snapshot(const snapshot_ptr& out,
+    const snapshot_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    meters_->collect(out->events);
+    out->chain = collect_chain();
+    out->store = collect_store();
+    out->process = collect_process();
+    out->host = collect_host();
+    out->services = service_connections();
+    out->number = ++number_;
+
+    // The latest snapshot is retained regardless of age.
+    const auto now = steady_clock::now();
+    const auto expiry = settings_.retention();
+    snapshots_.emplace_back(now, out);
+    while (snapshots_.size() > one && now - snapshots_.front().first > expiry)
+        snapshots_.pop_front();
+
+    if (handler)
+        handler(error::success, out);
+}
+
+// private
+chaser_metrics::chain_state chaser_metrics::collect_chain() const NOEXCEPT
+{
+    const auto& query = archive();
+    chain_state out
+    {
+        .candidate = query.get_top_candidate(),
+        .confirmed = query.get_top_confirmed(),
+        .current = is_current_chain(true)
+    };
+
+    const auto top = query.to_confirmed(out.confirmed);
+    if (const auto header = query.get_header(top))
+        out.difficulty = header->difficulty();
+
+    return out;
+}
+
+// private
+chaser_metrics::store_state chaser_metrics::collect_store() const NOEXCEPT
+{
+    const auto& query = archive();
+    const auto indexes = ceilinged_add(query.spends_size(), query.wtxid_size());
+    store_state out
+    {
+        .store_head = query.store_head_size(),
+        .store_body = query.store_body_size(),
+        .archive_head = query.archive_head_size(),
+        .archive_body = query.archive_body_size(),
+        .pool = ceilinged_add(query.pool_size(), indexes),
+        .space_required = query.get_space(),
+        .fault = query.is_fault(),
+        .full = query.is_full()
+    };
+
+    const auto& path = database_settings().path;
+    uint64_t space{};
+    if (database::file::space(space, path))
+        out.disk_free = space;
+
+    uint64_t read{};
+    uint64_t written{};
+    if (database::storage_transfer(read, written, path))
+    {
+        out.disk_read = read;
+        out.disk_written = written;
+    }
+
+    return out;
+}
+
+// private/static
+chaser_metrics::process_state chaser_metrics::collect_process() NOEXCEPT
+{
+    return
+    {
+        .processor = database::process_processor(),
+        .resident = database::process_resident(),
+        .memory = database::process_virtual(),
+        .handles = database::process_handles(),
+        .handle_limit = database::process_handle_limit()
+    };
+}
+
+// private/static
+chaser_metrics::host_state chaser_metrics::collect_host() NOEXCEPT
+{
+    return
+    {
+        .physical = database::physical_memory(),
+        .available = database::system_available(),
+        .free = database::system_free(),
+        .pressure = database::system_pressure(),
+        .compressed = database::system_compressed(),
+        .cores = database::cores()
+    };
 }
 
 // totals

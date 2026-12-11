@@ -151,6 +151,16 @@ protected:
 
     /// The number of pooled addresses by address type.
     virtual network::config::address_counts address_counts() const NOEXCEPT;
+
+    /// Lowest rate (per virtual kilobyte) confirmed by the target block.
+    virtual void estimate(size_t target, estimate_mode mode,
+        estimate_handler&& handler) NOEXCEPT;
+
+    /// The totals of the mining pool.
+    virtual void get_tally(mining_pool::tally_handler&& handler) NOEXCEPT;
+
+    /// Connected channels by service value.
+    virtual std::vector<size_t> service_connections() const NOEXCEPT;
     virtual bool wire_block_demanded() const NOEXCEPT;
 
     /// Strand.

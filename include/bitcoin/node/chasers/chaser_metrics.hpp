@@ -28,8 +28,9 @@ namespace node {
 
 class full_node;
 
-/// Collect node metrics: accumulated events, peer channel diagnostics and
-/// network totals, each collection on its own interval.
+/// Collect node metrics into numbered snapshots, one at the end of each peer
+/// diagnostics round, retained for a limited time. Network totals are
+/// collected on their own interval.
 class BCN_API chaser_metrics
   : public chaser
 {
@@ -63,6 +64,83 @@ public:
         network::config::address_counts addresses{};
     };
 
+    /// Chain tops, currency and the difficulty of the confirmed top.
+    struct chain_state
+    {
+        size_t candidate{};
+        size_t confirmed{};
+        bool current{};
+        std::optional<double> difficulty{};
+    };
+
+    /// Store and archive sizes, disk measures and store condition.
+    struct store_state
+    {
+        size_t store_head{};
+        size_t store_body{};
+        size_t archive_head{};
+        size_t archive_body{};
+        size_t pool{};
+        size_t space_required{};
+        std::optional<uint64_t> disk_free{};
+        std::optional<uint64_t> disk_read{};
+        std::optional<uint64_t> disk_written{};
+        bool fault{};
+        bool full{};
+    };
+
+    /// Process measures, zero where the platform provides no source.
+    struct process_state
+    {
+        double processor{};
+        uint64_t resident{};
+        uint64_t memory{};
+        size_t handles{};
+        uint64_t handle_limit{};
+    };
+
+    /// Host measures, zero where the platform provides no source.
+    struct host_state
+    {
+        uint64_t physical{};
+        uint64_t available{};
+        uint64_t free{};
+        size_t pressure{};
+        uint64_t compressed{};
+        size_t cores{};
+    };
+
+    /// Confirmation targets of the fee estimates, in blocks.
+    static constexpr std::array<size_t, 4> targets{ 2, 6, 12, 144 };
+
+    /// Fee estimates by target, absent where not estimable.
+    using estimates = std::array<std::optional<uint64_t>, targets.size()>;
+
+    /// Connected channels by service value.
+    using connections = std::vector<size_t>;
+
+    /// The measures of one collection.
+    struct snapshot
+    {
+        uint64_t number{};
+        metric_families events{};
+        peers active{};
+        totals network{};
+        estimates rates{};
+        mining_pool::tally tally{};
+        chain_state chain{};
+        store_state store{};
+        process_state process{};
+        host_state host{};
+        connections services{};
+    };
+
+    typedef std::shared_ptr<const snapshot> snapshot_cptr;
+    typedef std::function<void(const code&, const snapshot_cptr&)>
+        snapshot_handler;
+    typedef std::function<void(const code&, const snapshot_cptr&,
+        const snapshot_cptr&)> snapshots_handler;
+
     DELETE_COPY_MOVE_DESTRUCT(chaser_metrics);
 
     chaser_metrics(full_node& node) NOEXCEPT;
@@ -70,32 +148,65 @@ public:
     code start() NOEXCEPT override;
     void stopping(const code& ec) NOEXCEPT override;
 
-    typedef std::function<void(const code&, const peers&,
-        const totals&)> measures_handler;
-
     /// Accumulated event measures (thread safe).
     const meters::ptr& get_meters() const NOEXCEPT;
 
-    /// The measures last collected.
-    void get_measures(measures_handler&& handler) NOEXCEPT;
+    /// The latest snapshot, null if none.
+    void get_snapshot(snapshot_handler&& handler) NOEXCEPT;
+
+    /// The latest snapshot and the numbered one, each null if not retained.
+    void get_snapshots(uint64_t number, snapshots_handler&& handler) NOEXCEPT;
+
+    /// Collect a snapshot now, null if not enabled.
+    void collect(snapshot_handler&& handler) NOEXCEPT;
 
 private:
     using rows_ptr = network::diagnostics::rows_ptr;
+    using snapshot_ptr = std::shared_ptr<snapshot>;
+    using retained = std::pair<network::steady_clock::time_point,
+        snapshot_cptr>;
+
     static peers to_peers(const network::diagnostics::rows& rows) NOEXCEPT;
+    static process_state collect_process() NOEXCEPT;
+    static host_state collect_host() NOEXCEPT;
+    chain_state collect_chain() const NOEXCEPT;
+    store_state collect_store() const NOEXCEPT;
 
     bool handle_event(const code& ec, uint8_t event_,
         const network::logger::event_value& value,
         const network::logger::time& point) NOEXCEPT;
     void do_start() NOEXCEPT;
     void do_stopping(const code& ec) NOEXCEPT;
-    void do_get_measures(const measures_handler& handler) NOEXCEPT;
+    void do_get_snapshot(const snapshot_handler& handler) NOEXCEPT;
+    void do_get_snapshots(uint64_t number,
+        const snapshots_handler& handler) NOEXCEPT;
+    void do_collect(const snapshot_handler& handler) NOEXCEPT;
+
+    // Collection sequence.
     void handle_diagnostics(const code& ec) NOEXCEPT;
+    void start_round(const snapshot_handler& handler) NOEXCEPT;
     void handle_row(network::diagnostics::row&& row,
         const rows_ptr& rows) NOEXCEPT;
     void do_add_row(const network::diagnostics::row& row,
         const rows_ptr& rows) NOEXCEPT;
-    void handle_captured(const code& ec, const rows_ptr& rows) NOEXCEPT;
-    void do_captured(const rows_ptr& rows) NOEXCEPT;
+    void handle_captured(const code& ec, const rows_ptr& rows,
+        const snapshot_handler& handler) NOEXCEPT;
+    void do_captured(const rows_ptr& rows,
+        const snapshot_handler& handler) NOEXCEPT;
+    void estimate_fees(size_t index, const snapshot_ptr& out,
+        const snapshot_handler& handler) NOEXCEPT;
+    void handle_estimate(const code& ec, uint64_t rate, size_t index,
+        const snapshot_ptr& out, const snapshot_handler& handler) NOEXCEPT;
+    void do_estimate(const code& ec, uint64_t rate, size_t index,
+        const snapshot_ptr& out, const snapshot_handler& handler) NOEXCEPT;
+    void handle_tally(const code& ec, const mining_pool::tally& tally,
+        const snapshot_ptr& out, const snapshot_handler& handler) NOEXCEPT;
+    void do_tally(const code& ec, const mining_pool::tally& tally,
+        const snapshot_ptr& out, const snapshot_handler& handler) NOEXCEPT;
+    void do_snapshot(const snapshot_ptr& out,
+        const snapshot_handler& handler) NOEXCEPT;
+
+    // Totals.
     void handle_totals_timer(const code& ec) NOEXCEPT;
     void handle_totals(const code& ec,
         const network::net::totals::cptr& value) NOEXCEPT;
@@ -109,7 +220,8 @@ private:
     network::logger::interest::ptr interest_{};
     network::deadline::ptr diagnostics_timer_{};
     network::deadline::ptr totals_timer_{};
-    peers peers_{};
+    std::deque<retained> snapshots_{};
+    uint64_t number_{};
     totals totals_{};
 };
 

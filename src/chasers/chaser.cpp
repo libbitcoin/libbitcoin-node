@@ -160,6 +160,22 @@ network::config::address_counts chaser::address_counts() const NOEXCEPT
     return node_.address_counts();
 }
 
+void chaser::estimate(size_t target, estimate_mode mode,
+    estimate_handler&& handler) NOEXCEPT
+{
+    node_.estimate(target, mode, std::move(handler));
+}
+
+void chaser::get_tally(mining_pool::tally_handler&& handler) NOEXCEPT
+{
+    node_.get_tally(std::move(handler));
+}
+
+std::vector<size_t> chaser::service_connections() const NOEXCEPT
+{
+    return node_.service_connections();
+}
+
 bool chaser::wire_tx_demanded() const NOEXCEPT
 {
     return node_.wire_tx_demanded();

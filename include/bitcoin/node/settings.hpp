@@ -79,10 +79,12 @@ public:
         bool enabled;
         uint16_t diagnostics_seconds;
         uint16_t totals_seconds;
+        uint16_t retention_seconds;
 
         /// Helpers.
         virtual network::steady_clock::duration diagnostics() const NOEXCEPT;
         virtual network::steady_clock::duration totals() const NOEXCEPT;
+        virtual network::steady_clock::duration retention() const NOEXCEPT;
     };
 
     /// The network of the defaults.

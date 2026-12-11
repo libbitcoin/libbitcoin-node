@@ -243,9 +243,20 @@ public:
     /// The node metrics collector.
     virtual const chaser_metrics& metrics() const NOEXCEPT;
 
-    /// The peer measures and network totals last collected.
-    virtual void get_measures(
-        chaser_metrics::measures_handler&& handler) NOEXCEPT;
+    /// The latest metrics snapshot, null if none.
+    virtual void get_snapshot(
+        chaser_metrics::snapshot_handler&& handler) NOEXCEPT;
+
+    /// The latest metrics snapshot and the numbered one, null if not retained.
+    virtual void get_snapshots(uint64_t number,
+        chaser_metrics::snapshots_handler&& handler) NOEXCEPT;
+
+    /// Collect a metrics snapshot now, null if metrics are not enabled.
+    virtual void collect_metrics(
+        chaser_metrics::snapshot_handler&& handler) NOEXCEPT;
+
+    /// Connected channels by service value, none by default.
+    virtual std::vector<size_t> service_connections() const NOEXCEPT;
 
     /// The candidate|confirmed chain is current.
     virtual bool is_current_chain(bool confirmed) const NOEXCEPT;
