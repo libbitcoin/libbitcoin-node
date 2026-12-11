@@ -313,6 +313,13 @@ void chaser_template::set_rig(const code& ec,
         return;
     }
 
+    if (rigs_ == maximum<database::rig_id>)
+    {
+        LOGN("Mining pool rig identifiers exhausted.");
+        handler(network::error::oversubscribed, {}, {});
+        return;
+    }
+
     const auto& bytes = rig.extranonce;
     database::table::rig::record row{};
     row.connected = rig.connected;

@@ -223,6 +223,60 @@ struct p2p_compact_not_current_setup_fixture
     }
 };
 
+// A node collecting metrics.
+struct p2p_metrics_setup_fixture
+  : p2p_setup_fixture
+{
+    using snapshot_result = std::pair<code, chaser_metrics::snapshot_cptr>;
+
+    inline p2p_metrics_setup_fixture()
+      : p2p_setup_fixture({}, [](configuration& config)
+        {
+            config.node.metrics.enabled = true;
+        })
+    {
+    }
+
+    // The code and snapshot of a collection now.
+    snapshot_result collected()
+    {
+        std::promise<snapshot_result> promise{};
+        node_.collect_metrics([&](const code& ec,
+            const chaser_metrics::snapshot_cptr& snapshot) NOEXCEPT
+        {
+            promise.set_value({ ec, snapshot });
+        });
+
+        return promise.get_future().get();
+    }
+
+    // Exchange a ping, so the node has attached its protocols.
+    bool pinged()
+    {
+        send(ping{ 42 }, node_version->value);
+        return !receive(pong::command).empty();
+    }
+};
+
+BC_FIXTURE_TEST_CASE(functional_p2p__collect_metrics__inbound_peer__counted_with_traffic, p2p_metrics_setup_fixture)
+{
+    const auto shaken = handshake();
+    const auto ponged = pinged();
+    const auto [ec, snapshot] = collected();
+    const auto& peers = snapshot->active;
+    BC_REQUIRE(shaken);
+    BC_REQUIRE(ponged);
+    BC_REQUIRE(!ec);
+    BC_REQUIRE_EQUAL(peers.inbound, 1u);
+    BC_REQUIRE_EQUAL(peers.outbound, 0u);
+    BC_REQUIRE_EQUAL(peers.manual, 0u);
+    BC_REQUIRE_EQUAL(peers.encrypted, 0u);
+    BC_REQUIRE_NE(peers.oldest_created, 0u);
+    BC_REQUIRE_EQUAL(peers.oldest_created, peers.newest_created);
+    BC_REQUIRE_GT(peers.bytes_sent, 0u);
+    BC_REQUIRE_GT(peers.bytes_received, 0u);
+}
+
 BC_AUTO_TEST_CASE(functional_p2p__handshake__default__provides_network_witness_and_encryption)
 {
     BC_REQUIRE(handshake());

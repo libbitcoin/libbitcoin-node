@@ -122,9 +122,9 @@ public:
         system::hash_digest hash{};
     };
 
-    /// A share that meets the block target is submitted as its block, and is
-    /// that block found if the block is archived. If the submission fails
-    /// nothing is written, and a handler is invoked with its code.
+    // A share that meets the block target is submitted as its block, and is
+    // that block found if the block is archived. If the submission fails
+    // nothing is written, and a handler is invoked with its code.
 
     /// Register a rig and its worker, with the worker's accepted share.
     virtual void register_rig(const registration& rig, const worker& worker,

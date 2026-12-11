@@ -54,11 +54,11 @@ enum events : uint8_t
 
     /// Mining.
     template_issued,        // block template issued for mining
-    rig_registered,         // rig registered (rig link)
-    rig_deregistered,       // rig deregistered (rig link)
-    share_accepted,         // share credited to its worker (share link)
-    share_rejected,         // share counted against its rig (rig link)
-    block_found,            // block credited to its worker (share link)
+    rig_registered,         // rig registered (rig object)
+    rig_deregistered,       // rig deregistered (rig object)
+    share_accepted,         // share credited to its worker (share object)
+    share_rejected,         // share counted against its rig (rig object)
+    block_found,            // block credited to its worker (share object)
 
     /// Transaction pool.
     pool_rows,             // pool table rows at each organized block
