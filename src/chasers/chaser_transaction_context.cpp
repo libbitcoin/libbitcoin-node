@@ -111,6 +111,9 @@ void chaser_transaction::do_bump() NOEXCEPT
                     return;
                 }
 
+                for (auto& takes: estimate_.arrivals)
+                    pool::algorithm::accumulate(takes);
+
                 estimate_.seeded = true;
                 estimate_.height = context_.pool.height;
                 fire_span(events::pool_arrivals_usecs, start);
@@ -242,6 +245,7 @@ bool chaser_transaction::arrive() NOEXCEPT
         return false;
 
     auto& arrivals = estimate_.arrivals;
+    pool::algorithm::accumulate(closed.front());
     arrivals.insert(arrivals.begin(), std::move(closed.front()));
     if (arrivals.size() > conservative_estimate_window)
         arrivals.pop_back();
