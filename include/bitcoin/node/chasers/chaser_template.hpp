@@ -73,10 +73,12 @@ public:
         network::result_handler&& handler) NOEXCEPT override;
 
     /// Count a rejected share against the rig.
-    void reject_share(const database::rig_link& rig) NOEXCEPT override;
+    void reject_share(const database::rig_link& rig,
+        const std::string& worker, rejection reason) NOEXCEPT override;
 
     /// Deregister rigs.
-    void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
+    void deregister_rigs(const database::rig_links& rigs,
+        const code& reason) NOEXCEPT override;
 
     /// The totals of the pool.
     void get_tally(tally_handler&& handler) NOEXCEPT override;
@@ -101,8 +103,10 @@ protected:
         const work& share) NOEXCEPT;
     virtual void do_submit_share(const database::worker_link& worker,
         const work& share, const network::result_handler& handler) NOEXCEPT;
-    virtual void do_reject_share(const database::rig_link& rig) NOEXCEPT;
-    virtual void do_deregister_rigs(const database::rig_links& rigs) NOEXCEPT;
+    virtual void do_reject_share(const database::rig_link& rig,
+        const std::string& worker, rejection reason) NOEXCEPT;
+    virtual void do_deregister_rigs(const database::rig_links& rigs,
+        const code& reason) NOEXCEPT;
     virtual void do_get_tally(const tally_handler& handler) NOEXCEPT;
 
     /// The chain has moved, so the template held is not of its top.
@@ -150,7 +154,8 @@ private:
         const network::result_handler& handler) NOEXCEPT;
     void set_accepted(const database::share_link& link,
         const database::table::share::record& share,
-        const database::worker_link& worker) NOEXCEPT;
+        const database::worker_link& worker,
+        const system::hash_digest& hash) NOEXCEPT;
     void set_frontier() NOEXCEPT;
 
     // These are thread safe.

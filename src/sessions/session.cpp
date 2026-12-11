@@ -245,14 +245,16 @@ void session::credit_share(const database::worker_link& worker,
     node_.credit_share(worker, share, std::move(handler));
 }
 
-void session::reject_share(const database::rig_link& rig) NOEXCEPT
+void session::reject_share(const database::rig_link& rig,
+    const std::string& worker, rejection reason) NOEXCEPT
 {
-    node_.reject_share(rig);
+    node_.reject_share(rig, worker, reason);
 }
 
-void session::deregister_rigs(const database::rig_links& rigs) NOEXCEPT
+void session::deregister_rigs(const database::rig_links& rigs,
+    const code& reason) NOEXCEPT
 {
-    node_.deregister_rigs(rigs);
+    node_.deregister_rigs(rigs, reason);
 }
 
 void session::get_tally(mining_pool::tally_handler&& handler) NOEXCEPT

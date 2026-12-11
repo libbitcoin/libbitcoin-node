@@ -262,7 +262,7 @@ struct chaser_template_setup_fixture
     // Deregister the rigs, returning once the pool has done so.
     void drop(const database::rig_links& rigs)
     {
-        node_.deregister_rigs(rigs);
+        node_.deregister_rigs(rigs, network::error::channel_stopped);
         held();
     }
 
@@ -277,7 +277,7 @@ struct chaser_template_setup_fixture
     // Count a rejected share of the rig, returning once the pool has.
     void reject(const database::rig_link& rig)
     {
-        node_.reject_share(rig);
+        node_.reject_share(rig, "worker", node::mining_pool::rejection::stale);
         held();
     }
 

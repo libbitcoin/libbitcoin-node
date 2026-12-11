@@ -20,6 +20,7 @@
 #define LIBBITCOIN_NODE_TYPES_MINING_EVENT_HPP
 
 #include <bitcoin/node/define.hpp>
+#include <bitcoin/node/types/mining_pool.hpp>
 
 namespace libbitcoin {
 namespace node {
@@ -42,6 +43,9 @@ struct BCN_API mining_event
     /// The text of a zero padded field, invalid utf8 subparts replaced.
     static std::string to_text(const system::data_slice& field) NOEXCEPT;
 
+    /// The name of a rejection.
+    static std::string to_reason(mining_pool::rejection value) NOEXCEPT;
+
     /// The difficulty of a compact share target.
     static double to_difficulty(uint32_t target) NOEXCEPT;
 
@@ -49,13 +53,16 @@ struct BCN_API mining_event
     static object registered(const database::rig_link& link,
         const rig_record& rig, const worker_record& worker) NOEXCEPT;
 
-    /// The rig deregistered.
-    static object deregistered(const database::rig_link& link) NOEXCEPT;
+    /// The rig deregistered, with the reason its channel stopped.
+    static object deregistered(const database::rig_link& link,
+        const code& reason) NOEXCEPT;
 
-    /// The share accepted, with its worker and the height of its block.
+    /// The share accepted, with its worker, the height of its block and the
+    /// hash of its header.
     static object accepted(const database::share_link& link,
         const share_record& share, const database::rig_link& rig,
-        const worker_record& worker, size_t height) NOEXCEPT;
+        const worker_record& worker, size_t height,
+        const system::hash_digest& hash) NOEXCEPT;
 
     /// The block found, as its share with the hash of the block.
     static object found(const database::share_link& link,
@@ -63,9 +70,10 @@ struct BCN_API mining_event
         const worker_record& worker, size_t height,
         const system::hash_digest& hash) NOEXCEPT;
 
-    /// The share rejected, with the count of those of its rig.
-    static object rejected(const database::rig_link& link,
-        uint32_t count) NOEXCEPT;
+    /// The share rejected, with the count of those of its rig, the name of
+    /// its worker (empty if unknown) and the reason.
+    static object rejected(const database::rig_link& link, uint32_t count,
+        const std::string& worker, mining_pool::rejection reason) NOEXCEPT;
 };
 
 } // namespace node

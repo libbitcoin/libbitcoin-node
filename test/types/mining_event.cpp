@@ -35,12 +35,6 @@ static Type get(const mining_event::object& event, const std::string& name)
     return std::get<Type>(object.at(name).value());
 }
 
-static bool contains(const mining_event::object& event,
-    const std::string& name)
-{
-    return std::get<rpc::object_t>(event->value()).contains(name);
-}
-
 static rig_table::record to_rig()
 {
     const network::config::address address{ "1.2.3.4:5" };
@@ -107,6 +101,15 @@ BC_AUTO_TEST_CASE(mining_event__to_kind__all__expected)
     BC_REQUIRE_EQUAL(mining_event::to_kind(worker_table::address_kind::p2wpkh), "p2wpkh");
     BC_REQUIRE_EQUAL(mining_event::to_kind(worker_table::address_kind::p2wsh), "p2wsh");
     BC_REQUIRE_EQUAL(mining_event::to_kind(worker_table::address_kind::p2tr), "p2tr");
+}
+
+BC_AUTO_TEST_CASE(mining_event__to_reason__all__expected)
+{
+    BC_REQUIRE_EQUAL(mining_event::to_reason(mining_pool::rejection::stale), "stale");
+    BC_REQUIRE_EQUAL(mining_event::to_reason(mining_pool::rejection::time), "time");
+    BC_REQUIRE_EQUAL(mining_event::to_reason(mining_pool::rejection::difficulty), "difficulty");
+    BC_REQUIRE_EQUAL(mining_event::to_reason(mining_pool::rejection::duplicate), "duplicate");
+    BC_REQUIRE_EQUAL(mining_event::to_reason(mining_pool::rejection::invalid), "invalid");
 }
 
 // to_text
@@ -179,17 +182,18 @@ BC_AUTO_TEST_CASE(mining_event__registered__unnamed_worker__no_workers)
 
 // deregistered
 
-BC_AUTO_TEST_CASE(mining_event__deregistered__link__text_of_link)
+BC_AUTO_TEST_CASE(mining_event__deregistered__link_and_code__rig_and_reason)
 {
-    const auto event = mining_event::deregistered(7);
-    BC_REQUIRE_EQUAL(std::get<rpc::string_t>(event->value()), "7");
+    const auto event = mining_event::deregistered(7, network::error::channel_stopped);
+    BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "rig"), "7");
+    BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "reason"), code{ network::error::channel_stopped }.message());
 }
 
 // accepted
 
-BC_AUTO_TEST_CASE(mining_event__accepted__share__fields_without_hash)
+BC_AUTO_TEST_CASE(mining_event__accepted__share__fields)
 {
-    const auto event = mining_event::accepted(5, to_share(share_table::outcome::pool_paid), 7, to_worker("worker"), 10);
+    const auto event = mining_event::accepted(5, to_share(share_table::outcome::pool_paid), 7, to_worker("worker"), 10, one_hash);
     BC_REQUIRE_EQUAL(get<uint64_t>(event, "share"), 5u);
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "rig"), "7");
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "worker"), "worker");
@@ -202,12 +206,12 @@ BC_AUTO_TEST_CASE(mining_event__accepted__share__fields_without_hash)
     BC_REQUIRE(!get<rpc::boolean_t>(event, "miner_built"));
     BC_REQUIRE(get<rpc::boolean_t>(event, "pool_paid"));
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "result"), "accepted");
-    BC_REQUIRE(!contains(event, "hash"));
+    BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "hash"), encode_hash(one_hash));
 }
 
 BC_AUTO_TEST_CASE(mining_event__accepted__miner_built__flagged)
 {
-    const auto event = mining_event::accepted(5, to_share(share_table::outcome::miner_built), 7, to_worker("worker"), 10);
+    const auto event = mining_event::accepted(5, to_share(share_table::outcome::miner_built), 7, to_worker("worker"), 10, null_hash);
     BC_REQUIRE(get<rpc::boolean_t>(event, "miner_built"));
     BC_REQUIRE(!get<rpc::boolean_t>(event, "pool_paid"));
 }
@@ -227,11 +231,20 @@ BC_AUTO_TEST_CASE(mining_event__found__block_share__submitted_with_hash)
 
 // rejected
 
-BC_AUTO_TEST_CASE(mining_event__rejected__rig_and_count__fields)
+BC_AUTO_TEST_CASE(mining_event__rejected__worker_and_reason__fields)
 {
-    const auto event = mining_event::rejected(7, 2);
+    const auto event = mining_event::rejected(7, 2, "worker", mining_pool::rejection::stale);
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "rig"), "7");
     BC_REQUIRE_EQUAL(get<uint64_t>(event, "count"), 2u);
+    BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "worker"), "worker");
+    BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "reason"), "stale");
+}
+
+BC_AUTO_TEST_CASE(mining_event__rejected__unknown_worker__empty_worker)
+{
+    const auto event = mining_event::rejected(7, 2, {}, mining_pool::rejection::invalid);
+    BC_REQUIRE(get<rpc::string_t>(event, "worker").empty());
+    BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "reason"), "invalid");
 }
 
 BC_AUTO_TEST_SUITE_END()

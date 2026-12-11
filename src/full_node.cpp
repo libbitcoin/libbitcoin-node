@@ -313,14 +313,16 @@ void full_node::credit_share(const database::worker_link& worker,
     chaser_template_.credit_share(worker, share, std::move(handler));
 }
 
-void full_node::reject_share(const database::rig_link& rig) NOEXCEPT
+void full_node::reject_share(const database::rig_link& rig,
+    const std::string& worker, rejection reason) NOEXCEPT
 {
-    chaser_template_.reject_share(rig);
+    chaser_template_.reject_share(rig, worker, reason);
 }
 
-void full_node::deregister_rigs(const database::rig_links& rigs) NOEXCEPT
+void full_node::deregister_rigs(const database::rig_links& rigs,
+    const code& reason) NOEXCEPT
 {
-    chaser_template_.deregister_rigs(rigs);
+    chaser_template_.deregister_rigs(rigs, reason);
 }
 
 void full_node::get_tally(tally_handler&& handler) NOEXCEPT

@@ -177,10 +177,12 @@ public:
         network::result_handler&& handler) NOEXCEPT override;
 
     /// Count a rejected share against the rig.
-    void reject_share(const database::rig_link& rig) NOEXCEPT override;
+    void reject_share(const database::rig_link& rig,
+        const std::string& worker, rejection reason) NOEXCEPT override;
 
     /// Deregister rigs.
-    void deregister_rigs(const database::rig_links& rigs) NOEXCEPT override;
+    void deregister_rigs(const database::rig_links& rigs,
+        const code& reason) NOEXCEPT override;
 
     /// The totals of the pool.
     void get_tally(tally_handler&& handler) NOEXCEPT override;
