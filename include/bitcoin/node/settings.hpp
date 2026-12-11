@@ -41,20 +41,32 @@ public:
 
         /// Properties.
         double minimum_fee_rate;
-        uint32_t coinbase_weight;
-        uint32_t coinbase_sigops;
         uint16_t estimate_cache_seconds;
         uint32_t estimate_room;
-        uint16_t template_interval_seconds;
-        uint64_t template_fee_increase;
-        uint32_t maximum_shares;
         bool thread_priority;
 
         /// Helpers.
         virtual uint64_t minimum_fee_rate_() const NOEXCEPT;
         virtual network::steady_clock::duration estimate_cache() const NOEXCEPT;
-        virtual network::steady_clock::duration template_interval() const NOEXCEPT;
         virtual network::processing_priority thread_priority_() const NOEXCEPT;
+    };
+
+    /// [mine] settings.
+    struct BCN_API mining
+    {
+        DEFAULT_COPY_MOVE_DESTRUCT(mining);
+        mining() NOEXCEPT;
+
+        /// Properties.
+        uint32_t coinbase_weight;
+        uint32_t coinbase_sigops;
+        uint16_t template_interval_seconds;
+        uint64_t template_fee_increase;
+        uint32_t maximum_shares;
+        uint16_t compactor_blocks;
+
+        /// Helpers.
+        virtual network::steady_clock::duration template_interval() const NOEXCEPT;
     };
 
     /// [metrics] settings.
@@ -78,6 +90,9 @@ public:
 
     /// The transaction pool.
     transaction_pool pool;
+
+    /// The mining.
+    mining mine;
 
     /// The node metrics.
     metering metrics;

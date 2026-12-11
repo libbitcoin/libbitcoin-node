@@ -29,13 +29,8 @@ namespace node {
 
 settings::transaction_pool::transaction_pool() NOEXCEPT
   : minimum_fee_rate{ 0.000001 },
-    coinbase_weight{ 2'000 },
-    coinbase_sigops{ 400 },
     estimate_cache_seconds{ 7 },
     estimate_room{ 1'000 },
-    template_interval_seconds{ 30 },
-    template_fee_increase{ 0 },
-    maximum_shares{ 1'000'000 },
     thread_priority{ true }
 {
 }
@@ -54,17 +49,27 @@ settings::transaction_pool::estimate_cache() const NOEXCEPT
     return network::seconds(estimate_cache_seconds);
 }
 
-network::steady_clock::duration
-settings::transaction_pool::template_interval() const NOEXCEPT
-{
-    return network::seconds(template_interval_seconds);
-}
-
 network::processing_priority
 settings::transaction_pool::thread_priority_() const NOEXCEPT
 {
     return thread_priority ? network::processing_priority::high :
         network::processing_priority::medium;
+}
+
+settings::mining::mining() NOEXCEPT
+  : coinbase_weight{ 2'000 },
+    coinbase_sigops{ 400 },
+    template_interval_seconds{ 30 },
+    template_fee_increase{ 0 },
+    maximum_shares{ 1'000'000 },
+    compactor_blocks{ 128 }
+{
+}
+
+network::steady_clock::duration
+settings::mining::template_interval() const NOEXCEPT
+{
+    return network::seconds(template_interval_seconds);
 }
 
 settings::metering::metering() NOEXCEPT

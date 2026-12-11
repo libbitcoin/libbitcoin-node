@@ -50,29 +50,29 @@ struct BCN_API mining_event
     static double to_difficulty(uint32_t target) NOEXCEPT;
 
     /// The rig registered, with its first worker.
-    static object registered(const database::rig_link& link,
+    static object registered(database::rig_id rid,
         const rig_record& rig, const worker_record& worker) NOEXCEPT;
 
     /// The rig deregistered, with the reason its channel stopped.
-    static object deregistered(const database::rig_link& link,
+    static object deregistered(database::rig_id rig,
         const code& reason) NOEXCEPT;
 
     /// The share accepted, with its worker, the height of its block and the
     /// hash of its header.
     static object accepted(const database::share_link& link,
-        const share_record& share, const database::rig_link& rig,
+        const share_record& share, database::rig_id rig,
         const worker_record& worker, size_t height,
         const system::hash_digest& hash) NOEXCEPT;
 
     /// The block found, as its share with the hash of the block.
     static object found(const database::share_link& link,
-        const share_record& share, const database::rig_link& rig,
+        const share_record& share, database::rig_id rig,
         const worker_record& worker, size_t height,
         const system::hash_digest& hash) NOEXCEPT;
 
     /// The share rejected, with the count of those of its rig, the name of
     /// its worker (empty if unknown) and the reason.
-    static object rejected(const database::rig_link& link, uint32_t count,
+    static object rejected(database::rig_id rig, uint32_t count,
         const std::string& worker, mining_pool::rejection reason) NOEXCEPT;
 };
 

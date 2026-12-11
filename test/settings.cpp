@@ -225,15 +225,9 @@ BC_AUTO_TEST_CASE(settings__pool__default__expected)
     const node::settings::transaction_pool pool{};
     BC_REQUIRE_EQUAL(pool.minimum_fee_rate, 0.000001);
     BC_REQUIRE_EQUAL(pool.minimum_fee_rate_(), 100_u64);
-    BC_REQUIRE_EQUAL(pool.coinbase_weight, 2'000_u32);
-    BC_REQUIRE_EQUAL(pool.coinbase_sigops, 400_u32);
     BC_REQUIRE_EQUAL(pool.estimate_cache_seconds, 7_u16);
     BC_REQUIRE_EQUAL(pool.estimate_room, 1'000_u32);
     BC_REQUIRE(pool.estimate_cache() == steady_clock::duration(seconds(7)));
-    BC_REQUIRE_EQUAL(pool.template_interval_seconds, 30_u16);
-    BC_REQUIRE_EQUAL(pool.template_fee_increase, 0_u64);
-    BC_REQUIRE_EQUAL(pool.maximum_shares, 1'000'000_u32);
-    BC_REQUIRE(pool.template_interval() == steady_clock::duration(seconds(30)));
     BC_REQUIRE(pool.thread_priority);
     BC_REQUIRE(pool.thread_priority_() == network::processing_priority::high);
 }
@@ -243,6 +237,20 @@ BC_AUTO_TEST_CASE(settings__pool__thread_priority_false__medium)
     node::settings::transaction_pool pool{};
     pool.thread_priority = false;
     BC_REQUIRE(pool.thread_priority_() == network::processing_priority::medium);
+}
+
+// [mine]
+
+BC_AUTO_TEST_CASE(settings__mine__default__expected)
+{
+    const node::settings::mining mine{};
+    BC_REQUIRE_EQUAL(mine.coinbase_weight, 2'000_u32);
+    BC_REQUIRE_EQUAL(mine.coinbase_sigops, 400_u32);
+    BC_REQUIRE_EQUAL(mine.template_interval_seconds, 30_u16);
+    BC_REQUIRE_EQUAL(mine.template_fee_increase, 0_u64);
+    BC_REQUIRE_EQUAL(mine.maximum_shares, 1'000'000_u32);
+    BC_REQUIRE_EQUAL(mine.compactor_blocks, 128_u16);
+    BC_REQUIRE(mine.template_interval() == steady_clock::duration(seconds(30)));
 }
 
 BC_AUTO_TEST_SUITE_END()

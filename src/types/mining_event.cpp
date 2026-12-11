@@ -96,7 +96,7 @@ static std::string to_valid_utf8(const std::string& text) NOEXCEPT
 }
 
 static rpc::object_t to_share(const database::share_link& link,
-    const mining_event::share_record& share, const database::rig_link& rig,
+    const mining_event::share_record& share, database::rig_id rig,
     const mining_event::worker_record& worker, size_t height,
     const hash_digest& hash) NOEXCEPT
 {
@@ -111,7 +111,7 @@ static rpc::object_t to_share(const database::share_link& link,
     return
     {
         { "share", uint64_t{ link.value } },
-        { "rig", std::to_string(rig.value) },
+        { "rig", std::to_string(rig) },
         { "worker", mining_event::to_text(worker.name) },
         { "kind", mining_event::to_kind(worker.kind) },
         { "payout", encode_base16(worker.address_hash) },
@@ -205,7 +205,7 @@ double mining_event::to_difficulty(uint32_t target) NOEXCEPT
     return is_zero(expanded) ? 0.0 : one / expanded.convert_to<double>();
 }
 
-mining_event::object mining_event::registered(const database::rig_link& link,
+mining_event::object mining_event::registered(database::rig_id rid,
     const rig_record& rig, const worker_record& worker) NOEXCEPT
 {
     const data_slice extranonce{ rig.extranonce.data(),
@@ -221,7 +221,7 @@ mining_event::object mining_event::registered(const database::rig_link& link,
 
     return emplace_shared<const rpc::value_t>(rpc::object_t
     {
-        { "id", std::to_string(link.value) },
+        { "id", std::to_string(rid) },
         { "service", to_service(rig.service_) },
         { "transport", to_transport(rig.transport_) },
         { "address", address.to_string() },
@@ -234,17 +234,17 @@ mining_event::object mining_event::registered(const database::rig_link& link,
 }
 
 mining_event::object mining_event::deregistered(
-    const database::rig_link& link, const code& reason) NOEXCEPT
+    database::rig_id rig, const code& reason) NOEXCEPT
 {
     return emplace_shared<const rpc::value_t>(rpc::object_t
     {
-        { "rig", std::to_string(link.value) },
+        { "rig", std::to_string(rig) },
         { "reason", reason.message() }
     });
 }
 
 mining_event::object mining_event::accepted(const database::share_link& link,
-    const share_record& share, const database::rig_link& rig,
+    const share_record& share, database::rig_id rig,
     const worker_record& worker, size_t height,
     const hash_digest& hash) NOEXCEPT
 {
@@ -253,7 +253,7 @@ mining_event::object mining_event::accepted(const database::share_link& link,
 }
 
 mining_event::object mining_event::found(const database::share_link& link,
-    const share_record& share, const database::rig_link& rig,
+    const share_record& share, database::rig_id rig,
     const worker_record& worker, size_t height,
     const hash_digest& hash) NOEXCEPT
 {
@@ -261,13 +261,13 @@ mining_event::object mining_event::found(const database::share_link& link,
         worker, height, hash));
 }
 
-mining_event::object mining_event::rejected(const database::rig_link& link,
+mining_event::object mining_event::rejected(database::rig_id rig,
     uint32_t count, const std::string& worker,
     mining_pool::rejection reason) NOEXCEPT
 {
     return emplace_shared<const rpc::value_t>(rpc::object_t
     {
-        { "rig", std::to_string(link.value) },
+        { "rig", std::to_string(rig) },
         { "count", uint64_t{ count } },
         { "worker", to_valid_utf8(worker) },
         { "reason", to_reason(reason) }

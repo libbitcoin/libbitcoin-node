@@ -368,7 +368,7 @@ struct chaser_transaction_setup_fixture
             using deployment = chain::chain_state::deployment;
             constexpr auto always = deployment::always_active;
             config.bitcoin.bip9_bit0_deployment.start = always;
-            config.database.compact_ratio = max_uint16;
+            config.database.compactor_ratio = max_uint16;
             if (configure)
                 configure(config);
         })
@@ -1129,7 +1129,7 @@ struct chaser_transaction_compacting_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.database.compact_ratio = 10;
+            config.database.compactor_ratio = 10;
         })
     {
     }
@@ -1215,7 +1215,7 @@ struct chaser_transaction_reserve_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.node.pool.coinbase_weight = 4'000'000;
+            config.node.mine.coinbase_weight = 4'000'000;
         })
     {
     }
@@ -1230,7 +1230,7 @@ struct chaser_transaction_sigops_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.node.pool.coinbase_sigops = 80'000;
+            config.node.mine.coinbase_sigops = 80'000;
         })
     {
     }
@@ -1245,7 +1245,7 @@ struct chaser_transaction_single_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.node.pool.coinbase_weight = 3'999'348;
+            config.node.mine.coinbase_weight = 3'999'348;
             config.node.pool.estimate_room = 1;
         })
     {
@@ -1260,9 +1260,9 @@ struct chaser_transaction_single_compacting_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.node.pool.coinbase_weight = 3'999'348;
+            config.node.mine.coinbase_weight = 3'999'348;
             config.node.pool.estimate_room = 1;
-            config.database.compact_ratio = 10;
+            config.database.compactor_ratio = 10;
         })
     {
     }
@@ -1276,7 +1276,7 @@ struct chaser_transaction_paid_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.node.pool.coinbase_weight = 3'999'348;
+            config.node.mine.coinbase_weight = 3'999'348;
             config.node.pool.estimate_room = 1;
         }, stored_paid)
     {
@@ -1291,7 +1291,7 @@ struct chaser_transaction_candidate_paid_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.node.pool.coinbase_weight = 3'999'348;
+            config.node.mine.coinbase_weight = 3'999'348;
             config.node.pool.estimate_room = 1;
         }, stored_candidate_paid)
     {
@@ -1307,7 +1307,7 @@ struct chaser_transaction_room_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.node.pool.coinbase_weight = 3'999'348;
+            config.node.mine.coinbase_weight = 3'999'348;
             config.node.pool.estimate_room = 122;
         })
     {
@@ -1323,7 +1323,7 @@ struct chaser_transaction_held_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.node.pool.coinbase_weight = 3'999'348;
+            config.node.mine.coinbase_weight = 3'999'348;
             config.node.pool.estimate_room = 1;
             config.node.pool.estimate_cache_seconds = max_uint16;
         })
@@ -1340,7 +1340,7 @@ struct chaser_transaction_live_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.node.pool.coinbase_weight = 3'999'348;
+            config.node.mine.coinbase_weight = 3'999'348;
             config.node.pool.estimate_room = 1;
             config.node.pool.estimate_cache_seconds = 0;
         })

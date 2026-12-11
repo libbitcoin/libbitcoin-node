@@ -294,32 +294,32 @@ void full_node::register_rig(const registration& rig,
     chaser_template_.register_rig(rig, worker, share, std::move(handler));
 }
 
-void full_node::register_worker(const database::rig_link& rig,
+void full_node::register_worker(database::rig_id rig,
     const worker& worker, const work& share,
     worker_handler&& handler) NOEXCEPT
 {
     chaser_template_.register_worker(rig, worker, share, std::move(handler));
 }
 
-void full_node::credit_share(const database::worker_link& worker,
+void full_node::credit_share(database::worker_id worker,
     const work& share) NOEXCEPT
 {
     chaser_template_.credit_share(worker, share);
 }
 
-void full_node::credit_share(const database::worker_link& worker,
+void full_node::credit_share(database::worker_id worker,
     const work& share, network::result_handler&& handler) NOEXCEPT
 {
     chaser_template_.credit_share(worker, share, std::move(handler));
 }
 
-void full_node::reject_share(const database::rig_link& rig,
+void full_node::reject_share(database::rig_id rig,
     const std::string& worker, rejection reason) NOEXCEPT
 {
     chaser_template_.reject_share(rig, worker, reason);
 }
 
-void full_node::deregister_rigs(const database::rig_links& rigs,
+void full_node::deregister_rigs(const database::rig_ids& rigs,
     const code& reason) NOEXCEPT
 {
     chaser_template_.deregister_rigs(rigs, reason);
@@ -328,11 +328,6 @@ void full_node::deregister_rigs(const database::rig_links& rigs,
 void full_node::get_tally(tally_handler&& handler) NOEXCEPT
 {
     chaser_template_.get_tally(std::move(handler));
-}
-
-database::rig_link full_node::rig_frontier() const NOEXCEPT
-{
-    return chaser_template_.rig_frontier();
 }
 
 void full_node::get_hashes(map_handler&& handler) NOEXCEPT
