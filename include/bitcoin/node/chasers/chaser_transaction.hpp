@@ -75,8 +75,8 @@ public:
         template_handler&& handler) NOEXCEPT;
 
     /// Lowest rate (per virtual kilobyte) confirmed by the target block.
-    virtual void estimate(size_t target, estimate_mode mode,
-        estimate_handler&& handler) NOEXCEPT;
+    void estimate(size_t target, estimate_mode mode,
+        estimate_handler&& handler) NOEXCEPT override;
 
     /// Chunks (rate per virtual kilobyte and chargeable weight) taken by each
     /// of count projected blocks, fewer where the pool is exhausted.
