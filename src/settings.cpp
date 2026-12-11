@@ -75,7 +75,8 @@ settings::mining::template_interval() const NOEXCEPT
 settings::metering::metering() NOEXCEPT
   : enabled{ false },
     diagnostics_seconds{ 60 },
-    totals_seconds{ 10 }
+    totals_seconds{ 10 },
+    retention_seconds{ 600 }
 {
 }
 
@@ -89,6 +90,12 @@ network::steady_clock::duration
 settings::metering::totals() const NOEXCEPT
 {
     return network::seconds(totals_seconds);
+}
+
+network::steady_clock::duration
+settings::metering::retention() const NOEXCEPT
+{
+    return network::seconds(retention_seconds);
 }
 
 settings::settings() NOEXCEPT

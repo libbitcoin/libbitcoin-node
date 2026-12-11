@@ -622,10 +622,27 @@ const chaser_metrics& full_node::metrics() const NOEXCEPT
     return chaser_metrics_;
 }
 
-void full_node::get_measures(
-    chaser_metrics::measures_handler&& handler) NOEXCEPT
+void full_node::get_snapshot(
+    chaser_metrics::snapshot_handler&& handler) NOEXCEPT
 {
-    chaser_metrics_.get_measures(std::move(handler));
+    chaser_metrics_.get_snapshot(std::move(handler));
+}
+
+void full_node::get_snapshots(uint64_t number,
+    chaser_metrics::snapshots_handler&& handler) NOEXCEPT
+{
+    chaser_metrics_.get_snapshots(number, std::move(handler));
+}
+
+void full_node::collect_metrics(
+    chaser_metrics::snapshot_handler&& handler) NOEXCEPT
+{
+    chaser_metrics_.collect(std::move(handler));
+}
+
+std::vector<size_t> full_node::service_connections() const NOEXCEPT
+{
+    return {};
 }
 
 bool full_node::is_current_chain(bool confirmed) const NOEXCEPT
