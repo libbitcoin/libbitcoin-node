@@ -113,8 +113,7 @@ static rpc::object_t to_share(const database::share_link& link,
         { "share", uint64_t{ link.value } },
         { "rig", std::to_string(rig) },
         { "worker", mining_event::to_text(worker.name) },
-        { "kind", mining_event::to_kind(worker.kind) },
-        { "payout", encode_base16(worker.address_hash) },
+        { "payout", encode_hash(worker.payout) },
         { "time", share.time * second },
         { "height", uint64_t{ height } },
         { "target", uint64_t{ share.target } },
@@ -155,23 +154,6 @@ std::string mining_event::to_transport(
         case transport::noise: return "noise";
         case transport::http: return "http";
         case transport::https: return "https";
-    }
-
-    return {};
-}
-
-std::string mining_event::to_kind(
-    database::table::worker::address_kind value) NOEXCEPT
-{
-    using kind = database::table::worker::address_kind;
-    switch (value)
-    {
-        case kind::none: return "none";
-        case kind::p2pkh: return "p2pkh";
-        case kind::p2sh: return "p2sh";
-        case kind::p2wpkh: return "p2wpkh";
-        case kind::p2wsh: return "p2wsh";
-        case kind::p2tr: return "p2tr";
     }
 
     return {};
@@ -270,8 +252,7 @@ mining_event::object mining_event::rejected(database::rig_id rig,
         { "rig", std::to_string(rig) },
         { "count", uint64_t{ count } },
         { "worker", to_text(worker.name) },
-        { "kind", to_kind(worker.kind) },
-        { "payout", encode_base16(worker.address_hash) },
+        { "payout", encode_hash(worker.payout) },
         { "reason", to_reason(reason) }
     });
 }

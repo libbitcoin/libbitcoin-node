@@ -33,12 +33,10 @@ struct BCN_API mining_event
     using worker_record = database::table::worker::record;
     using share_record = database::table::share::record;
 
-    /// The name of a rig service, of a rig transport and of an address kind.
+    /// The name of a rig service and of a rig transport.
     static std::string to_service(database::table::rig::service value) NOEXCEPT;
     static std::string to_transport(
         database::table::rig::transport value) NOEXCEPT;
-    static std::string to_kind(
-        database::table::worker::address_kind value) NOEXCEPT;
 
     /// The text of a zero padded field, invalid utf8 subparts replaced.
     static std::string to_text(const system::data_slice& field) NOEXCEPT;

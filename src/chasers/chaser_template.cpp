@@ -233,8 +233,7 @@ static database::table::worker::record to_row(
     const mining_pool::worker& worker) NOEXCEPT
 {
     database::table::worker::record row{};
-    row.kind = worker.kind;
-    row.address_hash = worker.address;
+    row.payout = worker.payout;
     std::copy_n(worker.name.begin(), std::min(worker.name.size(),
         row.name.size()), row.name.begin());
 

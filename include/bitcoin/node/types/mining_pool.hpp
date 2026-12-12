@@ -37,7 +37,6 @@ public:
 
     using service_t = database::table::rig::service;
     using transport_t = database::table::rig::transport;
-    using address_kind = database::table::worker::address_kind;
 
     /// The cause of a rejected share.
     enum class rejection : uint8_t
@@ -78,8 +77,7 @@ public:
     struct worker
     {
         std::string name{};
-        address_kind kind{};
-        system::hash_digest address{};
+        system::hash_digest payout{};
     };
 
     /// The ids of a registered rig and its worker, and of a worker.

@@ -225,11 +225,11 @@ struct chaser_template_setup_fixture
         };
     }
 
-    // A worker of the name, with a p2tr address of the hash.
+    // A worker of the name, with the payout script hash.
     static node::mining_pool::worker to_worker(
         const std::string& name="worker", const hash_digest& hash=null_hash)
     {
-        return { name, node::mining_pool::address_kind::p2tr, hash };
+        return { name, hash };
     }
 
     // Register the rig and its worker with the worker's accepted share.
@@ -791,8 +791,7 @@ BC_AUTO_TEST_CASE(chaser_template__register_rig__first__worker_row_of_rig)
     BC_REQUIRE(!ec);
     BC_REQUIRE_EQUAL(query_.rig.to_worker(first), 0u);
     BC_REQUIRE_EQUAL(row.rid, link);
-    BC_REQUIRE(row.kind == database::table::worker::address_kind::p2tr);
-    BC_REQUIRE_EQUAL(row.address_hash, one_hash);
+    BC_REQUIRE_EQUAL(row.payout, one_hash);
     BC_REQUIRE_EQUAL(name(first), "name");
 }
 
@@ -852,7 +851,7 @@ BC_AUTO_TEST_CASE(chaser_template__register_worker__second__both_workers_of_rig)
     BC_REQUIRE((ids == worker_ids{ second, 0 }));
     BC_REQUIRE_EQUAL(name(ids.front()), "second");
     BC_REQUIRE_EQUAL(name(ids.back()), "first");
-    BC_REQUIRE_EQUAL(worker(second).address_hash, one_hash);
+    BC_REQUIRE_EQUAL(worker(second).payout, one_hash);
     BC_REQUIRE_EQUAL(share(newest(second)).target, 7u);
     BC_REQUIRE_EQUAL(query_.rig_records(), 1u);
 }
