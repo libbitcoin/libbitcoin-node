@@ -804,7 +804,7 @@ BC_FIXTURE_TEST_CASE(protocol_block_in_31800__performance__no_bytes_no_deviation
 BC_FIXTURE_TEST_CASE(protocol_block_in_31800__handle_receive_block__pooling_peer_closed__checked, p2p_compact_candidate_setup_fixture)
 {
     BC_REQUIRE(handshake(peer_services));
-    BC_REQUIRE(query_.is_pooling());
+    BC_REQUIRE(await([&]() { return query_.is_pooling(); }));
 
     subscribe();
     receive(get_data::command);
