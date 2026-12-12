@@ -233,8 +233,7 @@ static database::table::worker::record to_row(
     const mining_pool::worker& worker) NOEXCEPT
 {
     database::table::worker::record row{};
-    row.kind = worker.kind;
-    row.address_hash = worker.address;
+    row.payout = worker.payout;
     std::copy_n(worker.name.begin(), std::min(worker.name.size(),
         row.name.size()), row.name.begin());
 
@@ -526,7 +525,7 @@ void chaser_template::set_submitted(const code& ec,
 }
 
 void chaser_template::reject_share(database::rig_id rig,
-    const std::string& worker, rejection reason) NOEXCEPT
+    database::worker_id worker, rejection reason) NOEXCEPT
 {
     if (closed())
         return;
@@ -534,8 +533,16 @@ void chaser_template::reject_share(database::rig_id rig,
     POST(do_reject_share, rig, worker, reason);
 }
 
+void chaser_template::reject_share(database::rig_id rig) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_reject_rig_share, rig);
+}
+
 void chaser_template::do_reject_share(database::rig_id rig,
-    const std::string& worker, rejection reason) NOEXCEPT
+    database::worker_id worker, rejection reason) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (closed())
@@ -550,11 +557,29 @@ void chaser_template::do_reject_share(database::rig_id rig,
     }
 
     tally_.rejected = ceilinged_add(tally_.rejected, one);
-    if (log.subscribed(events::share_rejected))
+    if (!log.subscribed(events::share_rejected))
+        return;
+
+    database::table::worker::record owner{};
+    query.rig.get_worker(owner, query.rig.to_worker(worker));
+    fire(events::share_rejected, mining_event::rejected(rig,
+        query.rig.get_rejected(link), owner, reason));
+}
+
+void chaser_template::do_reject_rig_share(database::rig_id rig) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+        return;
+
+    auto& query = archive();
+    if (!query.rig.set_rejected(query.rig.to_rig(rig)))
     {
-        fire(events::share_rejected, mining_event::rejected(rig,
-            query.rig.get_rejected(link), worker, reason));
+        fault(database::error::integrity);
+        return;
     }
+
+    tally_.rejected = ceilinged_add(tally_.rejected, one);
 }
 
 void chaser_template::deregister_rigs(const database::rig_ids& rigs,

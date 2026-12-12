@@ -33,12 +33,10 @@ struct BCN_API mining_event
     using worker_record = database::table::worker::record;
     using share_record = database::table::share::record;
 
-    /// The name of a rig service, of a rig transport and of an address kind.
+    /// The name of a rig service and of a rig transport.
     static std::string to_service(database::table::rig::service value) NOEXCEPT;
     static std::string to_transport(
         database::table::rig::transport value) NOEXCEPT;
-    static std::string to_kind(
-        database::table::worker::address_kind value) NOEXCEPT;
 
     /// The text of a zero padded field, invalid utf8 subparts replaced.
     static std::string to_text(const system::data_slice& field) NOEXCEPT;
@@ -70,10 +68,10 @@ struct BCN_API mining_event
         const worker_record& worker, size_t height,
         const system::hash_digest& hash) NOEXCEPT;
 
-    /// The share rejected, with the count of those of its rig, the name of
-    /// its worker (empty if unknown) and the reason.
+    /// The share rejected, with the count of those of its rig, its worker and
+    /// the reason.
     static object rejected(database::rig_id rig, uint32_t count,
-        const std::string& worker, mining_pool::rejection reason) NOEXCEPT;
+        const worker_record& worker, mining_pool::rejection reason) NOEXCEPT;
 };
 
 } // namespace node

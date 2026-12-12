@@ -56,8 +56,7 @@ static rig_table::record to_rig()
 static worker_table::record to_worker(const std::string& name)
 {
     worker_table::record worker{};
-    worker.kind = worker_table::address_kind::p2wpkh;
-    worker.address_hash.fill(0x11);
+    worker.payout.fill(0x11);
     std::copy_n(name.begin(), name.size(), worker.name.begin());
     return worker;
 }
@@ -91,16 +90,6 @@ BC_AUTO_TEST_CASE(mining_event__to_transport__all__expected)
     BC_REQUIRE_EQUAL(mining_event::to_transport(rig_table::transport::noise), "noise");
     BC_REQUIRE_EQUAL(mining_event::to_transport(rig_table::transport::http), "http");
     BC_REQUIRE_EQUAL(mining_event::to_transport(rig_table::transport::https), "https");
-}
-
-BC_AUTO_TEST_CASE(mining_event__to_kind__all__expected)
-{
-    BC_REQUIRE_EQUAL(mining_event::to_kind(worker_table::address_kind::none), "none");
-    BC_REQUIRE_EQUAL(mining_event::to_kind(worker_table::address_kind::p2pkh), "p2pkh");
-    BC_REQUIRE_EQUAL(mining_event::to_kind(worker_table::address_kind::p2sh), "p2sh");
-    BC_REQUIRE_EQUAL(mining_event::to_kind(worker_table::address_kind::p2wpkh), "p2wpkh");
-    BC_REQUIRE_EQUAL(mining_event::to_kind(worker_table::address_kind::p2wsh), "p2wsh");
-    BC_REQUIRE_EQUAL(mining_event::to_kind(worker_table::address_kind::p2tr), "p2tr");
 }
 
 BC_AUTO_TEST_CASE(mining_event__to_reason__all__expected)
@@ -227,7 +216,6 @@ BC_AUTO_TEST_CASE(mining_event__accepted__share__fields)
     BC_REQUIRE_EQUAL(get<uint64_t>(event, "share"), 5u);
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "rig"), "7");
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "worker"), "worker");
-    BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "kind"), "p2wpkh");
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "payout"), std::string(64, '1'));
     BC_REQUIRE_EQUAL(get<uint64_t>(event, "time"), 43'000u);
     BC_REQUIRE_EQUAL(get<uint64_t>(event, "height"), 10u);
@@ -263,16 +251,17 @@ BC_AUTO_TEST_CASE(mining_event__found__block_share__submitted_with_hash)
 
 BC_AUTO_TEST_CASE(mining_event__rejected__worker_and_reason__fields)
 {
-    const auto event = mining_event::rejected(7, 2, "worker", mining_pool::rejection::stale);
+    const auto event = mining_event::rejected(7, 2, to_worker("worker"), mining_pool::rejection::stale);
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "rig"), "7");
     BC_REQUIRE_EQUAL(get<uint64_t>(event, "count"), 2u);
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "worker"), "worker");
+    BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "payout"), std::string(64, '1'));
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "reason"), "stale");
 }
 
-BC_AUTO_TEST_CASE(mining_event__rejected__unknown_worker__empty_worker)
+BC_AUTO_TEST_CASE(mining_event__rejected__unnamed_worker__empty_worker)
 {
-    const auto event = mining_event::rejected(7, 2, {}, mining_pool::rejection::invalid);
+    const auto event = mining_event::rejected(7, 2, to_worker(""), mining_pool::rejection::invalid);
     BC_REQUIRE(get<rpc::string_t>(event, "worker").empty());
     BC_REQUIRE_EQUAL(get<rpc::string_t>(event, "reason"), "invalid");
 }

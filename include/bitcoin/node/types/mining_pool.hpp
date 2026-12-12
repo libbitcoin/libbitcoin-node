@@ -37,7 +37,6 @@ public:
 
     using service_t = database::table::rig::service;
     using transport_t = database::table::rig::transport;
-    using address_kind = database::table::worker::address_kind;
 
     /// The cause of a rejected share.
     enum class rejection : uint8_t
@@ -78,8 +77,7 @@ public:
     struct worker
     {
         std::string name{};
-        address_kind kind{};
-        system::hash_digest address{};
+        system::hash_digest payout{};
     };
 
     /// The ids of a registered rig and its worker, and of a worker.
@@ -143,9 +141,12 @@ public:
     virtual void credit_share(database::worker_id worker,
         const work& share, network::result_handler&& handler) NOEXCEPT = 0;
 
-    /// Count a rejected share against the rig, of the named worker if known.
+    /// Count a rejected share of the worker against the rig.
     virtual void reject_share(database::rig_id rig,
-        const std::string& worker, rejection reason) NOEXCEPT = 0;
+        database::worker_id worker, rejection reason) NOEXCEPT = 0;
+
+    /// Count a rejected share of an unregistered worker against the rig.
+    virtual void reject_share(database::rig_id rig) NOEXCEPT = 0;
 
     /// Deregister rigs, for the reason their channel stopped.
     virtual void deregister_rigs(const database::rig_ids& rigs,

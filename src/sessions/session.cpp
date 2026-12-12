@@ -246,9 +246,14 @@ void session::credit_share(database::worker_id worker,
 }
 
 void session::reject_share(database::rig_id rig,
-    const std::string& worker, rejection reason) NOEXCEPT
+    database::worker_id worker, rejection reason) NOEXCEPT
 {
     node_.reject_share(rig, worker, reason);
+}
+
+void session::reject_share(database::rig_id rig) NOEXCEPT
+{
+    node_.reject_share(rig);
 }
 
 void session::deregister_rigs(const database::rig_ids& rigs,
