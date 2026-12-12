@@ -108,7 +108,7 @@ private:
     map_ptr map_;
     job::ptr job_{};
 
-    std_vector<system::chain::block::cptr> blocks_{};
+    std::vector<system::chain::block::cptr> blocks_{};
 };
 
 } // namespace node
