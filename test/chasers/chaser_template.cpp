@@ -278,10 +278,18 @@ struct chaser_template_setup_fixture
         held();
     }
 
-    // Count a rejected share of the rig, returning once the pool has.
+    // Count a rejected share of the worker, returning once the pool has.
+    void reject(database::rig_id rig, database::worker_id worker)
+    {
+        node_.reject_share(rig, worker, node::mining_pool::rejection::stale);
+        held();
+    }
+
+    // Count a rejected share of an unregistered worker, returning once the
+    // pool has.
     void reject(database::rig_id rig)
     {
-        node_.reject_share(rig, "worker", node::mining_pool::rejection::stale);
+        node_.reject_share(rig);
         held();
     }
 
@@ -907,10 +915,10 @@ BC_AUTO_TEST_CASE(chaser_template__credit_share__stopped__no_row)
     BC_REQUIRE_EQUAL(query_.share_records(), 1u);
 }
 
-BC_AUTO_TEST_CASE(chaser_template__reject_share__twice__counted_against_rig_without_row)
+BC_AUTO_TEST_CASE(chaser_template__reject_share__worker_and_unregistered__counted_against_rig_without_row)
 {
-    const auto link = std::get<1>(enroll({}, to_rig("client", 1)));
-    reject(link);
+    const auto [ec, link, first] = enroll({}, to_rig("client", 1));
+    reject(link, first);
     reject(link);
     BC_REQUIRE_EQUAL(query_.rig.get_rejected(at(link)), 3u);
     BC_REQUIRE_EQUAL(query_.share_records(), 1u);
@@ -1052,11 +1060,20 @@ BC_AUTO_TEST_CASE(chaser_template__credit_share__listening__share_accepted_only)
 
 BC_AUTO_TEST_CASE(chaser_template__reject_share__listening__share_rejected_of_rig)
 {
+    const auto [ec, link, first] = enroll();
+    listen();
+    reject(link, first);
+    const auto fired = heard();
+    BC_REQUIRE((fired == pool_events{ { events::share_rejected, link } }));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__reject_share__unregistered_listening__none)
+{
     const auto link = std::get<1>(enroll());
     listen();
     reject(link);
     const auto fired = heard();
-    BC_REQUIRE((fired == pool_events{ { events::share_rejected, link } }));
+    BC_REQUIRE(fired.empty());
 }
 
 BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__two__rig_deregistered_each)

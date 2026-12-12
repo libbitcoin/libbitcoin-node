@@ -314,9 +314,14 @@ void full_node::credit_share(database::worker_id worker,
 }
 
 void full_node::reject_share(database::rig_id rig,
-    const std::string& worker, rejection reason) NOEXCEPT
+    database::worker_id worker, rejection reason) NOEXCEPT
 {
     chaser_template_.reject_share(rig, worker, reason);
+}
+
+void full_node::reject_share(database::rig_id rig) NOEXCEPT
+{
+    chaser_template_.reject_share(rig);
 }
 
 void full_node::deregister_rigs(const database::rig_ids& rigs,

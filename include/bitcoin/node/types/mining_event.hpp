@@ -70,10 +70,10 @@ struct BCN_API mining_event
         const worker_record& worker, size_t height,
         const system::hash_digest& hash) NOEXCEPT;
 
-    /// The share rejected, with the count of those of its rig, the name of
-    /// its worker (empty if unknown) and the reason.
+    /// The share rejected, with the count of those of its rig, its worker and
+    /// the reason.
     static object rejected(database::rig_id rig, uint32_t count,
-        const std::string& worker, mining_pool::rejection reason) NOEXCEPT;
+        const worker_record& worker, mining_pool::rejection reason) NOEXCEPT;
 };
 
 } // namespace node

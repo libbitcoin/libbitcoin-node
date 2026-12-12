@@ -72,9 +72,12 @@ public:
         const work& share,
         network::result_handler&& handler) NOEXCEPT override;
 
-    /// Count a rejected share against the rig.
+    /// Count a rejected share of the worker against the rig.
     void reject_share(database::rig_id rig,
-        const std::string& worker, rejection reason) NOEXCEPT override;
+        database::worker_id worker, rejection reason) NOEXCEPT override;
+
+    /// Count a rejected share of an unregistered worker against the rig.
+    void reject_share(database::rig_id rig) NOEXCEPT override;
 
     /// Deregister rigs.
     void deregister_rigs(const database::rig_ids& rigs,
@@ -102,7 +105,8 @@ protected:
     virtual void do_submit_share(database::worker_id worker,
         const work& share, const network::result_handler& handler) NOEXCEPT;
     virtual void do_reject_share(database::rig_id rig,
-        const std::string& worker, rejection reason) NOEXCEPT;
+        database::worker_id worker, rejection reason) NOEXCEPT;
+    virtual void do_reject_rig_share(database::rig_id rig) NOEXCEPT;
     virtual void do_deregister_rigs(const database::rig_ids& rigs,
         const code& reason) NOEXCEPT;
     virtual void do_get_tally(const tally_handler& handler) NOEXCEPT;

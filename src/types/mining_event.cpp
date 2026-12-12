@@ -262,14 +262,16 @@ mining_event::object mining_event::found(const database::share_link& link,
 }
 
 mining_event::object mining_event::rejected(database::rig_id rig,
-    uint32_t count, const std::string& worker,
+    uint32_t count, const worker_record& worker,
     mining_pool::rejection reason) NOEXCEPT
 {
     return emplace_shared<const rpc::value_t>(rpc::object_t
     {
         { "rig", std::to_string(rig) },
         { "count", uint64_t{ count } },
-        { "worker", to_valid_utf8(worker) },
+        { "worker", to_text(worker.name) },
+        { "kind", to_kind(worker.kind) },
+        { "payout", encode_base16(worker.address_hash) },
         { "reason", to_reason(reason) }
     });
 }
