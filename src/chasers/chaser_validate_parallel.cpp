@@ -310,6 +310,23 @@ code chaser_validate::validate(bool& batched, bool& capturing,
     // At least one signature batch was attempted (batch completion).
     batched = capture.batched;
 
+    // Prevouts optimize confirmation.
+    const auto state = query.get_block_state(link);
+    if (!ec && !database::is_confirmable(state) &&
+        !query.set_prevouts(link, spends, conflicts))
+        ec = error::validate7;
+
+    if (!ec && !database::is_filtered(state) &&
+        !query.set_filter_body(link, block))
+        ec = error::validate8;
+
+    // Banked records are set when the bank drains.
+    if (!ec && !database::is_scanned(state) &&
+        query.is_silent(link, ctx.height) &&
+        (is_silent_capturing(link) ? !commit_silent_batch(link, block) :
+            !query.set_silent(link, block)))
+        ec = error::validate9;
+
     // Commit (or discard) captured signatures, marking block prevalid
     // contingent on batch verification. Commit epoch is mutually exclusive
     // with batch verification (turnstile).
@@ -324,23 +341,8 @@ code chaser_validate::validate(bool& batched, bool& capturing,
     if (ec)
         return ec;
 
-    // Prevouts optimize confirmation.
-    const auto state = query.get_block_state(link);
-    if (!database::is_confirmable(state) &&
-        !query.set_prevouts(link, spends, conflicts))
-        return error::validate7;
-
-    if (!database::is_filtered(state) && !query.set_filter_body(link, block))
-        return error::validate8;
-
-    // Banked records are set when the bank drains.
-    if (!database::is_scanned(state) && query.is_silent(link, ctx.height) &&
-        (is_silent_capturing(link) ? !commit_silent_batch(link, block) :
-            !query.set_silent(link, block)))
-        return error::validate9;
-
     // Defer block state change when batched.
-    // Valid must be set after set_prevouts and set_filter_body.
+    // Valid and prevalid must be set after set_prevouts and set_filter_body.
     if (!batched && !query.set_block_valid(link))
         return error::validate10;
 
