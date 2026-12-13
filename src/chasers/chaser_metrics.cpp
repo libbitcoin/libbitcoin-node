@@ -381,6 +381,7 @@ void chaser_metrics::do_snapshot(const snapshot_ptr& out,
     while (snapshots_.size() > one && now - snapshots_.front().first > expiry)
         snapshots_.pop_front();
 
+    notify(error::success, chases::metrics{ out->number });
     if (handler)
         handler(error::success, out);
 }

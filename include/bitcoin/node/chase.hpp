@@ -185,6 +185,13 @@ enum class chase
     /// Issued by 'template' and handled by [miners].
     template_,
 
+    /// Metrics.
+    /// -----------------------------------------------------------------------
+
+    /// Metrics snapshot has been taken.
+    /// Issued by 'metrics' and handled by [clients].
+    metrics,
+
     /// Stop.
     /// -----------------------------------------------------------------------
 
@@ -376,6 +383,12 @@ struct template_
     height_t height;
 };
 
+struct metrics
+{
+    static constexpr chase id{ chase::metrics };
+    uint64_t number;
+};
+
 struct stop
 {
     static constexpr chase id{ chase::stop };
@@ -417,6 +430,7 @@ using event_value = std::variant
     chases::transaction,
     chases::relay,
     chases::template_,
+    chases::metrics,
     chases::stop
 >;
 
