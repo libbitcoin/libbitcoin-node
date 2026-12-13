@@ -41,10 +41,8 @@ code configuration::initialize() NOEXCEPT
     if (silent && !node.require_witness)
         return error::silent_unwitnessed;
 
-    const auto checkpoint = bitcoin.top_checkpoint().height();
-    const auto milestone = bitcoin.milestone.height();
-    const auto bypassed = std::max(checkpoint, milestone);
-    if (silent && node.limited_blocks && node.silent_start_height <= bypassed)
+    if (silent && node.limited_blocks &&
+        node.silent_start_height <= bypassed_height())
         return error::silent_pruned;
 
     if (node.provide_filters && node.limited_blocks)
@@ -129,6 +127,18 @@ size_t configuration::outbound_relay_slots() const NOEXCEPT
         reserve = connections;
 
     return std::min(reserve, relay_slots - manual_relay_slots());
+}
+
+size_t configuration::bypassed_height() const NOEXCEPT
+{
+    const auto checkpoint = bitcoin.top_checkpoint().height();
+    const auto milestone = bitcoin.milestone.height();
+    return std::max(checkpoint, milestone);
+}
+
+bool configuration::prune(bool bypass, size_t height) const NOEXCEPT
+{
+    return node.limited_blocks && bypass && height <= bypassed_height();
 }
 
 } // namespace node

@@ -312,4 +312,56 @@ BC_AUTO_TEST_CASE(configuration__initialize__without_gpu__not_accelerated)
     BC_REQUIRE(!accelerated);
 }
 
+BC_AUTO_TEST_CASE(configuration__bypassed_height__milestone_above_checkpoint__milestone)
+{
+    node::configuration instance(test::node_configuration());
+    instance.bitcoin.checkpoints = { { system::null_hash, 10 } };
+    instance.bitcoin.milestone = { system::null_hash, 20 };
+    BC_REQUIRE_EQUAL(instance.bypassed_height(), 20u);
+}
+
+BC_AUTO_TEST_CASE(configuration__bypassed_height__checkpoint_above_milestone__checkpoint)
+{
+    node::configuration instance(test::node_configuration());
+    instance.bitcoin.checkpoints = { { system::null_hash, 30 } };
+    instance.bitcoin.milestone = { system::null_hash, 20 };
+    BC_REQUIRE_EQUAL(instance.bypassed_height(), 30u);
+}
+
+BC_AUTO_TEST_CASE(configuration__prune__limited_bypass_at_bypassed__true)
+{
+    node::configuration instance(test::node_configuration());
+    instance.node.limited_blocks = true;
+    instance.bitcoin.checkpoints = { { system::null_hash, 10 } };
+    instance.bitcoin.milestone = { system::null_hash, 20 };
+    BC_REQUIRE(instance.prune(true, 20));
+}
+
+BC_AUTO_TEST_CASE(configuration__prune__limited_bypass_above_bypassed__false)
+{
+    node::configuration instance(test::node_configuration());
+    instance.node.limited_blocks = true;
+    instance.bitcoin.checkpoints = { { system::null_hash, 10 } };
+    instance.bitcoin.milestone = { system::null_hash, 20 };
+    BC_REQUIRE(!instance.prune(true, 21));
+}
+
+BC_AUTO_TEST_CASE(configuration__prune__limited_not_bypass__false)
+{
+    node::configuration instance(test::node_configuration());
+    instance.node.limited_blocks = true;
+    instance.bitcoin.checkpoints = { { system::null_hash, 10 } };
+    instance.bitcoin.milestone = { system::null_hash, 20 };
+    BC_REQUIRE(!instance.prune(false, 10));
+}
+
+BC_AUTO_TEST_CASE(configuration__prune__unlimited_bypass__false)
+{
+    node::configuration instance(test::node_configuration());
+    instance.node.limited_blocks = false;
+    instance.bitcoin.checkpoints = { { system::null_hash, 10 } };
+    instance.bitcoin.milestone = { system::null_hash, 20 };
+    BC_REQUIRE(!instance.prune(true, 10));
+}
+
 BC_AUTO_TEST_SUITE_END()

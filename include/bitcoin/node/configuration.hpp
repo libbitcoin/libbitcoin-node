@@ -38,6 +38,12 @@ public:
     virtual size_t manual_relay_slots() const NOEXCEPT;
     virtual size_t outbound_relay_slots() const NOEXCEPT;
 
+    /// Height of the top checkpoint or milestone, whichever is higher.
+    virtual size_t bypassed_height() const NOEXCEPT;
+
+    /// True if the block of a bypassed header at height is archived pruned.
+    virtual bool prune(bool bypass, size_t height) const NOEXCEPT;
+
     /// Settings.
     system::settings bitcoin;
     database::settings database;
