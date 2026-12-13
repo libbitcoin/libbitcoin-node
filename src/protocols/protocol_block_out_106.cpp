@@ -254,7 +254,7 @@ bool protocol_block_out_106::is_servable(const hash_digest& LOG_ONLY(hash),
         return false;
     }
 
-    if (query.is_pruned(link))
+    if (query.is_pruned_block(link))
     {
         LOGV("Requested block [" << encode_hash(hash) << "] from ["
             << opposite() << "] pruned.");
