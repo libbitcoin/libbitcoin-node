@@ -815,11 +815,21 @@ void chaser_template::do_build(const code& ec,
         return;
     }
 
-    if (ec == network::error::service_stopped ||
-        ec == error::pooling_disabled)
+    if (ec == network::error::service_stopped)
     {
         held_.reset();
         complete(ec);
+        return;
+    }
+
+    // A dropped template is announced, as its jobs are no longer current.
+    if (ec == error::pooling_disabled)
+    {
+        const auto held = std::exchange(held_, {});
+        complete(ec);
+        if (held)
+            notify(error::success, chases::template_{ held->context.height });
+
         return;
     }
 
