@@ -302,7 +302,8 @@ bool protocol_block_in_31800::handle_receive_block(const code& ec,
     const auto height = it->context.height;
     const auto checked = is_under_checkpoint(height);
     const auto bypass = query.is_bypass(link);
-    if (node_pruned_ && bypass && block.is_segregated())
+    const auto prune = node_config().prune(bypass, height);
+    if (prune && block.is_segregated())
     {
         LOGR("Unexpected witness from [" << opposite() << "].");
         stop(system::error::unexpected_witness);
@@ -316,7 +317,7 @@ bool protocol_block_in_31800::handle_receive_block(const code& ec,
     // stored when a strong header has been stored, later found invalid and not
     // malleable. Stored invalidity prevents repeat processing of same invalid
     // chain but is not necessary or desirable.
-    if (const auto code = identify(block, it->context, bypass))
+    if (const auto code = identify(block, it->context, prune))
     {
         if (code == system::error::invalid_transaction_commitment ||
             code == system::error::invalid_witness_commitment)
@@ -346,8 +347,6 @@ bool protocol_block_in_31800::handle_receive_block(const code& ec,
     // Commit block.txs.
     // ........................................................................
 
-    // Pruned nodes do not store input script or witness under bypass.
-    const auto prune = bypass && node_pruned_;
     const auto size = block.serialized_size(true);
     const chain::view::block::cptr shared{ message, &block };
 
@@ -442,13 +441,13 @@ bool protocol_block_in_31800::archived(const code& ec,
 // While check could be called here, it's more optimal to defer to validate, as
 // requiring only identity here allows use of simplified view::block.
 code protocol_block_in_31800::identify(const chain::view::block& block,
-    const chain::context& ctx, bool bypass) const NOEXCEPT
+    const chain::context& ctx, bool prune) const NOEXCEPT
 {
     if (const auto ec = block.check_guard())
         return ec;
 
     // Bypass witness commitment check for stripped blocks.
-    if (bypass && node_pruned_)
+    if (prune)
         return error::success;
 
     if (const auto ec = block.check_guard(ctx))
@@ -515,7 +514,8 @@ bool protocol_block_in_31800::is_under_checkpoint(size_t height) const NOEXCEPT
 type_id protocol_block_in_31800::to_block_type(
     const association& item) const NOEXCEPT
 {
-    return node_pruned_ && archive().is_bypass(item.link) ? type_id::block :
+    const auto bypass = archive().is_bypass(item.link);
+    return node_config().prune(bypass, item.context.height) ? type_id::block :
         block_type_;
 }
 

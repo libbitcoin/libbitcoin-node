@@ -528,7 +528,7 @@ void chaser_header::store_block(const block_cptr& block,
     code ec{};
     const auto state = archive().get_block_state(link);
     const auto bypass = is_bypass(state);
-    const auto prune = bypass && node_settings().limited_blocks;
+    const auto prune = node_config().prune(bypass, height);
     const auto strong = is_any(state, block_state::checkpointed);
     if (archive_block(ec, block, link, strong, bypass, height, prune,
         BIND(handle_store_block, _1, handler)))

@@ -42,7 +42,6 @@ public:
             session->system_settings().top_checkpoint().height()),
         block_type_(session->node_settings().require_witness ?
             type_id::witness_block : type_id::block),
-        node_pruned_(session->node_settings().limited_blocks),
         map_(chaser_download::empty_map())
     {
     }
@@ -76,7 +75,7 @@ protected:
 
 private:
     code identify(const system::chain::view::block& block,
-        const system::chain::context& ctx, bool bypass) const NOEXCEPT;
+        const system::chain::context& ctx, bool prune) const NOEXCEPT;
 
     void do_download(const map_ptr& map, const job::ptr& job) NOEXCEPT;
     void send_get_data(const map_ptr& map, const job::ptr& job) NOEXCEPT;
@@ -102,7 +101,6 @@ private:
     // These are thread safe.
     const size_t top_checkpoint_height_;
     const type_id block_type_;
-    const bool node_pruned_;
 
     // These are protected by strand.
     map_ptr map_;

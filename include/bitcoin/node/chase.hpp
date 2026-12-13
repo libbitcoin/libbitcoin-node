@@ -181,7 +181,7 @@ enum class chase
     /// Issued by 'transaction' and handled by 'protocol_transaction_out'.
     relay,
 
-    /// Template of the next block has been replaced.
+    /// Template of the next block has been replaced or dropped.
     /// Issued by 'template' and handled by [miners].
     template_,
 
