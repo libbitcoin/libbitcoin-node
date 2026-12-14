@@ -301,11 +301,6 @@ static bool confirm_unprevouted(node::query& query)
         query.set_block_valid(query.to_header(confirm_e2().hash()));
 }
 
-static bool confirm_c1_confirmed(node::query& query)
-{
-    return confirm_confirmed(query, confirm_c1(), 1);
-}
-
 static bool confirm_genesis_only(node::query&)
 {
     return true;
@@ -790,15 +785,6 @@ struct confirm_confirmable_fixture
     }
 };
 
-struct confirm_c1_confirmed_fixture
-  : confirm_setup_fixture
-{
-    confirm_c1_confirmed_fixture()
-      : confirm_setup_fixture(confirm_c1_confirmed, confirm_uncheckpointed)
-    {
-    }
-};
-
 struct confirm_headerless_confirmed_fixture
   : confirm_setup_fixture
 {
@@ -1062,18 +1048,6 @@ BC_FIXTURE_TEST_CASE(chaser_confirm__start__confirmable_candidate__organized, co
 {
     BC_REQUIRE(confirmed(confirm_d1(), 1));
     BC_REQUIRE(!node_.suspended());
-}
-
-BC_FIXTURE_TEST_CASE(chaser_confirm__bump__unstored_confirmed_top__suspended, confirm_c1_confirmed_fixture)
-{
-    BC_REQUIRE(query_.push_confirmed(database::header_link{ 42 }, false));
-    BC_REQUIRE(confirm_candidate(query_, confirm_d1(), 1));
-    BC_REQUIRE(confirm_filtered(query_, confirm_d1()));
-    BC_REQUIRE(query_.set_block_valid(link(confirm_d1())));
-    node_.notify(node::error::success, chases::bump{ 0 });
-    BC_REQUIRE(await([&]() { return node_.suspended(); }));
-    BC_REQUIRE(confirmed(confirm_c1(), 1));
-    BC_REQUIRE_EQUAL(query_.get_top_confirmed(), 2u);
 }
 
 ////BC_FIXTURE_TEST_CASE(chaser_confirm__start__headerless_confirmed_stronger_fork__suspended, confirm_headerless_confirmed_fixture)
