@@ -137,7 +137,7 @@ void protocol_header_in_31800::synchronize(const headers& message,
     // headers with unknown parent are a response from a peer that does not
     // connect to locator, so peer is dropped.
     const auto& first = ptrs.front()->previous_block_hash();
-    if ((!state_ || first != state_->hash()) && !restart(first))
+    if ((!synchronizing_ || first != state_->hash()) && !restart(first))
     {
         const code ec{ error::orphan_header };
         if (!is_one(ptrs.size()))
@@ -273,7 +273,7 @@ void protocol_header_in_31800::collect(const headers& message,
     LOGP("Discarded headers from [" << opposite() << "].");
 
     archiving_ = false;
-    state_.reset();
+    synchronizing_ = false;
     buffer_.clear();
     complete();
 }
@@ -282,10 +282,14 @@ void protocol_header_in_31800::collect(const headers& message,
 bool protocol_header_in_31800::restart(const hash_digest& previous) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    state_ = archive().get_confirmed_chain_state(system_settings(), previous);
+    const auto& query = archive();
+    if (!state_ || state_->hash() != previous)
+        state_ = query.get_confirmed_chain_state(system_settings(), previous);
+
     if (!state_)
         return false;
 
+    synchronizing_ = true;
     samples_.clear();
     milestone_ = zero;
     previous_ = previous;
@@ -345,7 +349,7 @@ void protocol_header_in_31800::prove() NOEXCEPT
 void protocol_header_in_31800::finish() NOEXCEPT
 {
     BC_ASSERT(stranded());
-    if (state_ && (state_->height() > height_) &&
+    if (synchronizing_ && (state_->height() > height_) &&
         is_current_time(state_->timestamp()) &&
         (state_->cumulative_work() >= minimum_work_))
     {
@@ -354,7 +358,7 @@ void protocol_header_in_31800::finish() NOEXCEPT
     }
 
     LOGP("Completed headers from [" << opposite() << "].");
-    state_.reset();
+    synchronizing_ = false;
     complete();
 }
 
@@ -410,7 +414,7 @@ void protocol_header_in_31800::resynchronize() NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    if (!state_)
+    if (!synchronizing_)
     {
         SEND(create_get_headers(), handle_send, _1);
     }

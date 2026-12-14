@@ -86,6 +86,7 @@ private:
 
     // These are protected by strand.
     bool archiving_{};
+    bool synchronizing_{};
     size_t top_{};
     size_t index_{};
     size_t height_{};
