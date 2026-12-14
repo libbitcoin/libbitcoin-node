@@ -535,6 +535,7 @@ BC_AUTO_TEST_CASE(protocol_filter_out_70015__get_client_filter_headers__genesis_
     BC_REQUIRE_EQUAL(message->filter_type, client_filter::type_id::neutrino);
     BC_REQUIRE(message->stop_hash == hash);
     BC_REQUIRE(message->previous_filter_header == null_hash);
+    BC_REQUIRE_EQUAL(message->filter_hashes.size(), one);
 }
 
 BC_AUTO_TEST_CASE(protocol_filter_out_70015__get_client_filter_headers__unknown_type__stopped)
@@ -585,6 +586,19 @@ BC_AUTO_TEST_CASE(protocol_filter_out_70015__get_client_filter_headers__1999_dif
 }
 
 // getcfilters
+
+BC_AUTO_TEST_CASE(protocol_filter_out_70015__get_client_filters__genesis__genesis_filter)
+{
+    BC_REQUIRE(handshake());
+
+    const auto hash = config_.bitcoin.genesis_block.hash();
+    send(get_client_filters{ client_filter::type_id::neutrino, 0, hash }, node_version->value);
+
+    const auto message = client_filter::deserialize(node_version->value, receive(client_filter::command));
+    BC_REQUIRE(message);
+    BC_REQUIRE_EQUAL(message->filter_type, client_filter::type_id::neutrino);
+    BC_REQUIRE(message->block_hash == hash);
+}
 
 BC_AUTO_TEST_CASE(protocol_filter_out_70015__get_client_filters__unknown_type__stopped)
 {

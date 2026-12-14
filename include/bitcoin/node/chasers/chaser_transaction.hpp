@@ -83,6 +83,9 @@ public:
     virtual void get_projection(size_t count,
         projection_handler&& handler) NOEXCEPT;
 
+    /// Chain state of the confirmed top.
+    virtual void get_top_state(state_handler&& handler) NOEXCEPT;
+
     /// Tx links of the confirmable txs, in pool order.
     virtual void get_confirmable_txs(bool conflicts,
         confirmable_txs_handler&& handler) NOEXCEPT;
@@ -189,6 +192,8 @@ protected:
         const estimate_handler& handler) NOEXCEPT;
     virtual void do_get_projection(size_t count,
         const projection_handler& handler) NOEXCEPT;
+    virtual void do_get_top_state(
+        const state_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_txs(bool conflicts,
         const confirmable_txs_handler& handler) NOEXCEPT;
     virtual void do_get_confirmable_fees(bool conflicts,

@@ -123,6 +123,11 @@ void protocol::get_projection(size_t count,
     session_->get_projection(count, std::move(handler));
 }
 
+void protocol::get_top_state(state_handler&& handler) NOEXCEPT
+{
+    session_->get_top_state(std::move(handler));
+}
+
 void protocol::get_confirmable_txs(bool conflicts,
     confirmable_txs_handler&& handler) NOEXCEPT
 {

@@ -225,6 +225,41 @@ inline bool stored_child_header(node::query& query) NOEXCEPT
         query.set(child_header(), context2, {}, false);
 }
 
+// A sibling of block 2 of a coinbase and the zero-fee spend of the parent.
+inline const chain::block& pruned_block() NOEXCEPT
+{
+    const auto& header1 = parent_block().header();
+    const chain::input null{ chain::point{}, chain::script{}, max_uint32 };
+    const chain::transaction coinbase
+    {
+        1u,
+        chain::inputs{ null },
+        chain::outputs{ { 42u, chain::script{} } },
+        0u
+    };
+    const chain::header header
+    {
+        1u, header1.hash(), null_hash, add1(header1.timestamp()),
+        header1.bits(), 3u
+    };
+    static const chain::block instance
+    {
+        header, { coinbase, *spend(parent_value) }
+    };
+    return instance;
+}
+
+// The child header stored, with its sibling archived pruned.
+inline bool stored_pruned_child_header(node::query& query) NOEXCEPT
+{
+    const auto& header1 = parent_block().header();
+    const database::context context2{ deployed, 2, header1.timestamp() };
+    const auto& block = pruned_block();
+    return stored_child_header(query) &&
+        query.set(block.header(), context2, {}, false) &&
+        query.set(block, false, true, true);
+}
+
 // A spend of the parent at a fee.
 inline const chain::transaction& paid() NOEXCEPT
 {
@@ -1416,6 +1451,19 @@ struct chaser_transaction_child_header_setup_fixture
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
         }, stored_child_header)
+    {
+    }
+};
+
+struct chaser_transaction_pruned_child_header_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_pruned_child_header_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+        }, stored_pruned_child_header)
     {
     }
 };

@@ -149,6 +149,14 @@ void chaser_transaction::estimate(size_t target, estimate_mode mode,
     POST(do_estimate, target, mode, std::move(handler));
 }
 
+void chaser_transaction::get_top_state(state_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_top_state, std::move(handler));
+}
+
 void chaser_transaction::get_confirmable_txs(bool conflicts,
     confirmable_txs_handler&& handler) NOEXCEPT
 {
@@ -360,6 +368,21 @@ void chaser_transaction::do_estimate(size_t target, estimate_mode mode,
     }
 
     handler(error::success, std::max(rate, settings.minimum_fee_rate_()));
+}
+
+// private
+void chaser_transaction::do_get_top_state(
+    const state_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    handler(error::success, context_.state);
 }
 
 // private

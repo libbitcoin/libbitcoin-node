@@ -112,6 +112,9 @@ protected:
     /// of count projected blocks, fewer where the pool is exhausted.
     void get_projection(size_t count, projection_handler&& handler) NOEXCEPT;
 
+    /// Chain state of the confirmed top.
+    void get_top_state(state_handler&& handler) NOEXCEPT;
+
     /// Tx links of the confirmable txs, in pool order.
     void get_confirmable_txs(bool conflicts,
         confirmable_txs_handler&& handler) NOEXCEPT;
