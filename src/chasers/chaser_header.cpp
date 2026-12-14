@@ -696,7 +696,6 @@ void chaser_header::do_disorganize(header_t link) NOEXCEPT
     // Get list of links to pop (weak branch), may be empty (previous disorg).
     // ........................................................................
 
-    // Guarded by confirmed interlock, ensures a consistent branch only.
     size_t fork_point{};
     auto candidates = query.get_candidate_fork(fork_point);
 
@@ -764,7 +763,6 @@ void chaser_header::do_disorganize(header_t link) NOEXCEPT
     // Candidate fork link used to ensure consistency with confirmed chain.
     const auto fork = query.to_candidate(fork_point);
 
-    // Guarded by confirmed interlock, ensures fork point consistency.
     for (const auto& confirmed: query.get_confirmed_fork(fork))
     {
         if (!set_organized(confirmed, ++fork_point))

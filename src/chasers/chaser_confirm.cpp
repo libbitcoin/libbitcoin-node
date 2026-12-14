@@ -183,7 +183,6 @@ void chaser_confirm::do_bumped(height_t) NOEXCEPT
     if (suspended())
         return;
 
-    // Guarded by candidate interlock.
     size_t fork_point{};
     const auto& query = archive();
     auto fork = query.get_validated_fork(fork_point);
