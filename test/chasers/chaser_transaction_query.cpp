@@ -873,13 +873,11 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__economical_at_open__arrivals_
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__geometric_at_coalesced__arrivals_seeded, chaser_transaction_candidate_paid_setup_fixture)
 {
-    const auto confirmed = !confirm_candidate().is_terminal();
     const auto current = bumped(3);
     const auto first = spend(paid().hash(false), parent_value - 11'000);
     const auto second = spend(first->hash(false), parent_value - 13'000);
     const auto result = submit(package({ first, second }));
     const auto geometric = estimate(1, node::estimate_mode::geometric);
-    BC_REQUIRE(confirmed);
     BC_REQUIRE(current);
     BC_REQUIRE_EQUAL(result.first, node::error::success);
     BC_REQUIRE_EQUAL(geometric.first, node::error::success);

@@ -775,17 +775,6 @@ struct chaser_transaction_setup_fixture
         return link;
     }
 
-    // Confirm the top candidate block and notify of it.
-    database::header_link confirm_candidate()
-    {
-        const auto link = query_.to_candidate(query_.get_top_candidate());
-        if (!query_.push_confirmed(link, true))
-            return {};
-
-        node_.notify(node::error::success, chases::organized{ link });
-        return link;
-    }
-
     // Confirm a block of a coinbase, and the tx if any, in the store only,
     // timestamped as given, or after genesis by its height if zero.
     database::header_link push(const chain::transaction::cptr& tx={},
