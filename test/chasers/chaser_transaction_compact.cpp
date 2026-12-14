@@ -70,6 +70,17 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__submit_compact__unstored_tx__archived_a
     BC_REQUIRE(query_.is_pooled(query_.to_tx(tx->hash(false))));
 }
 
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit_compact__pruned_stored_tx__archived_anew, chaser_transaction_pruned_child_header_setup_fixture)
+{
+    const auto link = query_.to_header(child_header().hash());
+    const auto tx = spend(parent_value);
+    const auto result = submit_compact(package({ tx }), { database::tx_link{ 0 }, database::tx_link::terminal }, link);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE(query_.is_associated(link));
+    BC_REQUIRE(query_.is_pruned_tx(query_.to_transaction(query_.to_header(pruned_block().hash()), 1)));
+    BC_REQUIRE(!query_.is_pruned_tx(query_.to_transaction(link, 1)));
+}
+
 // The parent is archived, but neither confirmed nor pooled.
 BC_FIXTURE_TEST_CASE(chaser_transaction__submit_compact__stored_spender_of_unpooled_parent__not_pooled, chaser_transaction_header_setup_fixture)
 {
