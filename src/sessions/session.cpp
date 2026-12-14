@@ -279,6 +279,11 @@ void session::get_projection(size_t count,
     node_.get_projection(count, std::move(handler));
 }
 
+void session::get_top_state(state_handler&& handler) NOEXCEPT
+{
+    node_.get_top_state(std::move(handler));
+}
+
 void session::get_confirmable_txs(bool conflicts,
     confirmable_txs_handler&& handler) NOEXCEPT
 {

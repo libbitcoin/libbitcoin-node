@@ -710,6 +710,11 @@ void full_node::get_projection(size_t count,
     chaser_transaction_.get_projection(count, std::move(handler));
 }
 
+void full_node::get_top_state(state_handler&& handler) NOEXCEPT
+{
+    chaser_transaction_.get_top_state(std::move(handler));
+}
+
 void full_node::get_confirmable_txs(bool conflicts,
     confirmable_txs_handler&& handler) NOEXCEPT
 {

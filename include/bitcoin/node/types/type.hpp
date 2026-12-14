@@ -54,6 +54,8 @@ typedef std::function<void(const code&, const system::chain::context&,
     const system::hash_digest&, const pool_template_ptr&,
     const template_txs_ptr&)> template_handler;
 typedef std::function<void(const code&,
+    const system::chain::chain_state::cptr&)> state_handler;
+typedef std::function<void(const code&,
     const block_template::cptr&)> block_template_handler;
 
 /// Confirmable types.
