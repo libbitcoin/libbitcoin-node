@@ -381,12 +381,15 @@ void chaser_transaction::do_revalidated(const tx_links_cptr& links,
     }
 
     const auto count = valid.size();
+    const auto rows = archive().pool_records();
     const auto revalidated = database::context::from(ctx);
     if (!archive().pool.set_pooled_contexts(valid, counts, revalidated))
     {
         fault(error::transaction2);
         return;
     }
+
+    follow(rows);
 
     LOGN("Revalidated (" << count << ") of (" << links->size()
         << ") pooled txs.");
@@ -437,9 +440,11 @@ bool chaser_transaction::unvalidate(header_t link) NOEXCEPT
 {
     BC_ASSERT(stranded());
     size_t count{};
+    const auto rows = archive().pool_records();
     if (!archive().pool.set_pool_unvalidated(count, link))
         return false;
 
+    follow(rows);
     context_.unvalidated = context_.unvalidated || is_nonzero(count);
     context_.due = context_.due || is_nonzero(count);
     return true;

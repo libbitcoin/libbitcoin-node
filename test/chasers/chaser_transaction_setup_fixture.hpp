@@ -776,9 +776,10 @@ struct chaser_transaction_setup_fixture
     }
 
     // Confirm a block of a coinbase, and the tx if any, in the store only,
-    // timestamped as given, or after genesis by its height if zero.
+    // timestamped as given, or after genesis by its height if zero, under
+    // the flags.
     database::header_link push(const chain::transaction::cptr& tx={},
-        uint32_t timestamp=0)
+        uint32_t timestamp=0, uint32_t flags=0)
     {
         const system::settings bitcoin{ chain::selection::mainnet };
         const auto& genesis = bitcoin.genesis_block;
@@ -804,7 +805,7 @@ struct chaser_transaction_setup_fixture
 
         const chain::block block{ header, txs };
         const auto at = possible_narrow_cast<uint32_t>(height);
-        const database::context context{ 0, at, 0 };
+        const database::context context{ flags, at, 0 };
         if (!query_.set(block, context, {}, false, true))
             return {};
 

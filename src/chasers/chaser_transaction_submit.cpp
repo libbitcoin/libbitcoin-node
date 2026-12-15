@@ -354,11 +354,11 @@ bool chaser_transaction::is_dependent(const submission& set) const NOEXCEPT
 // Set tx is stored if confirmed or confirmable (not coinbase), held by peer.
 void chaser_transaction::hold(submission& set) NOEXCEPT
 {
-    const auto& query = archive();
     set.stored.resize(set.txs->size());
     set.sigops_of.resize(set.txs->size());
     set.groups.resize(set.txs->size(), ungrouped);
     set.given.resize(set.txs->size());
+    database::tx_links links{};
     for (size_t index{}; index < set.txs->size(); ++index)
     {
         const auto& tx = *set.txs->at(index);
@@ -369,13 +369,11 @@ void chaser_transaction::hold(submission& set) NOEXCEPT
             continue;
 
         set.held.insert(tx.get_hash(false));
-        if (set.slot >= relay_slots)
-            continue;
-
-        const auto row = query.pool.to_pool_row(link);
-        if (!row.is_terminal())
-            set_right_into(marks(row.value), set.slot);
+        links.push_back(link);
     }
+
+    if (set.slot < relay_slots && !set_held(set.slot, links))
+        fault(database::error::integrity);
 }
 
 // private
@@ -640,6 +638,7 @@ code chaser_transaction::admit(database::tx_link& link,
     {
         size_t repooled{};
         const auto start = now();
+        const auto rows = query.pool_records();
         const auto admitted = query.pool.set_pooled(repooled, link, tx,
             database::context::from(context_.pool), time, sigops, archived);
 
@@ -650,6 +649,7 @@ code chaser_transaction::admit(database::tx_link& link,
         // Spender pooled again keeps its context, and may now pass if failed.
         if (is_nonzero(repooled))
         {
+            follow(rows);
             context_.due = true;
             context_.unvalidated = true;
             if (!sweep())

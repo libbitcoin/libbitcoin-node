@@ -364,13 +364,13 @@ private:
     void start_scan(bool remap) NOEXCEPT;
     void start_revalidation() NOEXCEPT;
 
-    // Relay txs with their unconfirmed ancestry, marked held by origin, to
-    // each slot whose rate the sum of rows it lacks clears.
+    // Relay txs with their confirmable ancestry, marked held by origin, to
+    // each slot whose pool covers at its rate the rows it lacks.
     bool relay(const database::tx_links& links, size_t origin,
         uint64_t slots, object_key key={}) NOEXCEPT;
 
     // Relay confirmable txs in row order, each with ancestry slot lacks, where
-    // that clears slot's rate.
+    // slot's pool covers that at its rate.
     bool sweep_relay(size_t slot) NOEXCEPT;
 
     // Owe slot a sweep, made now unless swept since last block.
@@ -381,6 +381,15 @@ private:
 
     // The marks of the pool row, grown with the table.
     uint64_t& marks(size_t row) NOEXCEPT;
+
+    // Mark pooled txs and unconfirmed ancestry held by slot.
+    bool set_held(size_t slot, const database::tx_links& links) NOEXCEPT;
+
+    // Mark pooled txs of block held by every reserved slot.
+    void set_held(header_t link) NOEXCEPT;
+
+    // Carry marks to rows of txs pooled again from row on.
+    void follow(size_t row) NOEXCEPT;
 
     // The pool index follows blocks (pooling store and relay enabled).
     bool is_indexing() const NOEXCEPT;

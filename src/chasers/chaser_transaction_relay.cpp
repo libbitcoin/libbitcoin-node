@@ -211,12 +211,64 @@ void chaser_transaction::do_set_relayed(size_t slot,
     const database::tx_links& links) NOEXCEPT
 {
     BC_ASSERT(stranded());
+    if (!set_held(slot, links))
+        fault(database::error::integrity);
+}
+
+// private
+// Peer holding tx holds its unconfirmed ancestry.
+bool chaser_transaction::set_held(size_t slot,
+    const database::tx_links& links) NOEXCEPT
+{
+    BC_ASSERT(stranded());
     const auto& query = archive();
+    database::tx_links pooled{};
     for (const auto& link: links)
+        if (!query.pool.to_pool_row(link).is_terminal())
+            pooled.push_back(link);
+
+    database::pooled_rows rows{};
+    if (!query.pool.get_pooled_ancestry(rows, pooled))
+        return false;
+
+    for (const auto& row: rows)
+        set_right_into(marks(row.link), slot);
+
+    return true;
+}
+
+// private
+// Every peer holds txs of reorganized block.
+void chaser_transaction::set_held(header_t link) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    const auto& query = archive();
+    const auto slots = reserved_.load();
+    for (const auto& tx: query.to_transactions(link))
     {
-        const auto row = query.pool.to_pool_row(link);
+        const auto row = query.pool.to_pool_row(database::tx_link{ tx });
         if (!row.is_terminal())
-            set_right_into(marks(row.value), slot);
+            marks(row.value) = bit_or(marks(row.value), slots);
+    }
+}
+
+// private
+// Tx pooled again holds new row.
+void chaser_transaction::follow(size_t row) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    const auto& query = archive();
+    for (const auto rows = query.pool_records(); row < rows; ++row)
+    {
+        const auto prior = query.pool.to_pool_prior(
+            possible_narrow_cast<database::pool_link::integer>(row));
+
+        if (prior.value >= relay_.marks.size())
+            continue;
+
+        const auto held = relay_.marks.at(prior.value);
+        if (is_nonzero(held))
+            marks(row) = bit_or(marks(row), held);
     }
 }
 
@@ -226,46 +278,25 @@ bool chaser_transaction::relay(const database::tx_links& links,
     size_t origin, uint64_t slots, object_key key) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    using algorithm = pool::algorithm;
+    const auto sender = origin < relay_slots ? bit_right<uint64_t>(origin) :
+        uint64_t{};
+
+    // Origin holds what it sends, so rows it lacked are marked for it.
+    uint64_t covered{};
     database::pooled_rows rows{};
-    if (!archive().pool.get_pooled_ancestry(rows, links))
+    std::vector<uint64_t> lacking{};
+    if (!archive().pool.get_pool_relay(rows, lacking, covered, links,
+        bit_or(slots, sender), relay_.marks, relay_.rates, block_limit()))
         return false;
 
-    const auto limit = block_limit().weight;
-    const auto bytes_per_sigop = database_settings().bytes_per_sigop;
-    std::array<uint64_t, relay_slots> fees{};
-    std::array<uint64_t, relay_slots> weights{};
-    for (const auto& row: rows)
+    for (size_t at{}; at < rows.size(); ++at)
     {
+        const auto& row = rows.at(at);
         auto& mark = marks(row.link);
-        if (origin < relay_slots)
-            set_right_into(mark, origin);
+        mark = bit_or(mark, bit_and(lacking.at(at), sender));
+        const auto word = bit_and(bit_and(covered, lacking.at(at)),
+            bit_not(mark));
 
-        const auto lacking = bit_and(slots, bit_not(mark));
-        const auto weight = algorithm::chargeable(row.totals, bytes_per_sigop);
-        for (size_t slot{}; slot < relay_slots; ++slot)
-        {
-            if (get_right(lacking, slot))
-            {
-                fees.at(slot) = ceilinged_add(fees.at(slot), row.totals.fee);
-                weights.at(slot) = ceilinged_add(weights.at(slot), weight);
-            }
-        }
-    }
-
-    uint64_t clears{};
-    for (size_t slot{}; slot < relay_slots; ++slot)
-    {
-        const auto weight = weights.at(slot);
-        if (!is_zero(weight) && weight <= limit &&
-            algorithm::covered(fees.at(slot), weight, relay_.rates.at(slot)))
-            set_right_into(clears, slot);
-    }
-
-    for (const auto& row: rows)
-    {
-        auto& mark = marks(row.link);
-        const auto word = bit_and(clears, bit_not(mark));
         if (is_zero(word))
             continue;
 
