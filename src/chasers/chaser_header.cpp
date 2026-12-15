@@ -730,6 +730,7 @@ void chaser_header::do_disorganize(header_t link) NOEXCEPT
     // Pop invalids (top to link), set unconfirmable (stops validation).
     // ........................................................................
 
+    auto top = state_->height();
     for (const auto& invalid: std::views::reverse(invalids))
     {
         if (!query.set_block_unconfirmable(invalid))
@@ -738,7 +739,7 @@ void chaser_header::do_disorganize(header_t link) NOEXCEPT
             return;
         }
 
-        if (!set_reorganized(invalid))
+        if (!set_reorganized(top--))
         {
             fault(error::organize10);
             return;
@@ -748,9 +749,9 @@ void chaser_header::do_disorganize(header_t link) NOEXCEPT
     // Pop weak candidates (below link to fork point).
     // ........................................................................
 
-    for (const auto& candidate: std::views::reverse(candidates))
+    while (top > fork_point)
     {
-        if (!set_reorganized(candidate))
+        if (!set_reorganized(top--))
         {
             fault(error::organize11);
             return;
