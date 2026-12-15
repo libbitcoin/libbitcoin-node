@@ -130,12 +130,12 @@ bool protocol_transaction_out_70013::handle_receive_fee_filter(const code& ec,
     if (stopped(ec))
         return false;
 
-    // A null fee timer implies no limit on lowering.
-    if (fee_timer_ && message->minimum_fee < minimum_fee())
+    // A null fee timer implies no lowering.
+    if (message->minimum_fee < minimum_fee())
     {
-        if (lowered_)
+        if (!fee_timer_ || lowered_)
         {
-            LOGR("Fee filter lowered again within period by [" << opposite()
+            LOGR("Fee filter lowered within period by [" << opposite()
                 << "].");
             stop(network::error::protocol_violation);
             return false;

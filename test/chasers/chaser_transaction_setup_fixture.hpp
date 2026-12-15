@@ -1146,6 +1146,20 @@ struct chaser_transaction_pooling_setup_fixture
     }
 };
 
+struct chaser_transaction_fee_period_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_fee_period_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+            config.node.fee_filter_minutes = 60;
+        })
+    {
+    }
+};
+
 struct chaser_transaction_compacting_setup_fixture
   : chaser_transaction_setup_fixture
 {

@@ -559,7 +559,7 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__submit__child_pays_for_parent__bo
     BC_REQUIRE_EQUAL(announced(2), expected);
 }
 
-BC_FIXTURE_TEST_CASE(protocol_transaction_out__fee_filter__rate_fall__swept_inventory, chaser_transaction_pooling_setup_fixture)
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__fee_filter__rate_fall__swept_inventory, chaser_transaction_fee_period_setup_fixture)
 {
     const auto low = spend(parent_value - 1'000);
     const hashes expected{ low->hash(false) };
@@ -573,7 +573,18 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__fee_filter__rate_fall__swept_inve
     BC_REQUIRE_EQUAL(announced(1), expected);
 }
 
-BC_FIXTURE_TEST_CASE(protocol_transaction_out__fee_filter__second_fall_within_period__dropped, chaser_transaction_pooling_setup_fixture)
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__fee_filter__fall_without_period__dropped, chaser_transaction_pooling_setup_fixture)
+{
+    BC_REQUIRE(handshake(0, peer::level::maximum_protocol, true));
+    send(peer::fee_filter{ 100'000 }, node_version->value);
+    BC_REQUIRE(!received_before_pong(peer::inventory::command));
+
+    send(peer::fee_filter{ 10'000 }, node_version->value);
+    send(peer::ping{ 42 }, node_version->value);
+    BC_REQUIRE(dropped(peer::pong::command));
+}
+
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__fee_filter__second_fall_within_period__dropped, chaser_transaction_fee_period_setup_fixture)
 {
     BC_REQUIRE(handshake(0, peer::level::maximum_protocol, true));
     send(peer::fee_filter{ 100'000 }, node_version->value);
@@ -585,7 +596,7 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__fee_filter__second_fall_within_pe
     BC_REQUIRE(dropped(peer::pong::command));
 }
 
-BC_FIXTURE_TEST_CASE(protocol_transaction_out__fee_filter__rises_after_fall__kept, chaser_transaction_pooling_setup_fixture)
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__fee_filter__rises_after_fall__kept, chaser_transaction_fee_period_setup_fixture)
 {
     BC_REQUIRE(handshake(0, peer::level::maximum_protocol, true));
     send(peer::fee_filter{ 100'000 }, node_version->value);

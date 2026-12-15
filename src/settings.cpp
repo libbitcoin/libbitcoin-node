@@ -131,7 +131,7 @@ settings::settings() NOEXCEPT
     compact_timeout_seconds{ 10 },
     compact_missing_percent{ 50 },
     currency_window_minutes{ 1440 },
-    fee_filter_minutes{ 60 }
+    fee_filter_minutes{ 0 }
 {
 }
 
