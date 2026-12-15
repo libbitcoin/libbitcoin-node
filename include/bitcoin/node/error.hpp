@@ -104,6 +104,7 @@ enum error_t : uint8_t
     validate10,
     validate11,
     validate12,
+    validate13,
     confirm1,
     confirm2,
     confirm3,
