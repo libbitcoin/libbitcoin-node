@@ -278,7 +278,10 @@ protected:
     bool stranded() const NOEXCEPT override;
 
 private:
-    // A set under submission, its running set and outcome.
+    // Group of a tx that is not running.
+    static constexpr size_t ungrouped = max_size_t;
+
+    // A set under submission, its running groups and outcome.
     struct submission
     {
         system::chain::transactions_cptr txs;
@@ -296,12 +299,13 @@ private:
         std::vector<size_t> sigops_of{};
         std::unordered_set<system::hash_digest> held{};
         database::pool_graph graph{};
+        std::vector<size_t> candidates{};
+        std::vector<size_t> groups{};
+        std::vector<bool> given{};
         uint64_t weight{};
         uint64_t sigops{};
-        size_t given{};
         size_t first{};
         size_t passed{};
-        bool running{};
         bool cleared{};
         code failure{};
     };
@@ -335,8 +339,8 @@ private:
     void pass_over(submission& set, size_t index, const code& ec) NOEXCEPT;
     void count(submission& set, size_t index) const NOEXCEPT;
     code extend(bool& covered, submission& set, size_t index) NOEXCEPT;
-    code restore(submission& set, size_t index) NOEXCEPT;
-    code clear(size_t& at, submission& set, size_t index) NOEXCEPT;
+    code restore(submission& set) NOEXCEPT;
+    code clear(size_t& at, submission& set, size_t group) NOEXCEPT;
 
     code check(const system::chain::transaction_cptrs& txs,
         const std::vector<bool>& stored, bool announced,

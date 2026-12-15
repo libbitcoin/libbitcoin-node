@@ -40,13 +40,13 @@ BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 // First measured component over a limit, its check, counts and members
 // (K candidate, otherwise pooled wtxid).
 static std::string describe_limit(const node::query& query,
-    const database::pool_graph& graph, size_t given,
+    const database::pool_graph& graph, const std::vector<size_t>& measured,
     const pool::algorithm::totals_t& limit) NOEXCEPT
 {
     using algorithm = pool::algorithm;
     using check = database::pool_limit::check;
     database::pool_limit over{};
-    if (!query.pool.get_pool_limit(over, graph, given, limit))
+    if (!query.pool.get_pool_limit(over, graph, measured, limit))
         return code{ database::error::integrity }.message();
 
     if (over.failed == check::none)
@@ -101,12 +101,12 @@ void chaser_transaction::submit_announced(const transactions_cptr& txs,
 
 // private
 // Set is reserved on the strand, validated in parallel under the pool context,
-// then admitted on the strand prefix by prefix. Running set is its unstored txs
-// since last prefix to clear, and clears when its coverage does. It is then
-// admitted, and next tx starts another. Announced set is a batch, not a
-// package, so a tx of it not accepted, or exceeding a pool limit, is passed
-// over as if stored. A tx is accepted only if each parent is confirmed,
-// confirmable, or accepted before it in set.
+// then admitted on the strand group by group. Its unstored txs run in groups,
+// a tx joining the groups of running txs in its package, and a group clears
+// when its coverage does. It is then admitted and relayed as a set. Announced
+// set is a batch, not a package, so a tx of it not accepted, or exceeding a
+// pool limit, is passed over as if stored. A tx is accepted only if each
+// parent is confirmed, confirmable, or accepted before it in set.
 void chaser_transaction::do_submit(const transactions_cptr& txs, bool test,
     bool announced, size_t slot, const submit_handler& handler) NOEXCEPT
 {
@@ -264,7 +264,7 @@ void chaser_transaction::do_validated(const submission_ptr& set) NOEXCEPT
             }
 
             pass_over(*set, index, ec);
-            ec = restore(*set, index);
+            ec = restore(*set);
         }
 
         if (ec)
@@ -277,7 +277,7 @@ void chaser_transaction::do_validated(const submission_ptr& set) NOEXCEPT
             continue;
 
         size_t at{};
-        ec = clear(at, *set, index);
+        ec = clear(at, *set, set->first);
         if (ec)
         {
             complete(set, ec, at);
@@ -288,11 +288,16 @@ void chaser_transaction::do_validated(const submission_ptr& set) NOEXCEPT
     if (set->cleared)
         fire_span(events::pool_submit_usecs, set->begin);
 
-    // A set that ends uncleared fails at the first tx of the uncleared set.
+    // A set that ends with a group uncleared fails at its first running tx.
+    size_t running{};
+    const auto& groups = set->groups;
+    while (running < groups.size() && groups.at(running) == ungrouped)
+        ++running;
+
     if (set->failure)
         complete(set, set->failure, set->passed);
-    else if (set->running)
-        complete(set, error::insufficient_fee, set->first);
+    else if (running < groups.size())
+        complete(set, error::insufficient_fee, running);
     else
         complete(set, error::success, {});
 }
@@ -352,6 +357,8 @@ void chaser_transaction::hold(submission& set) NOEXCEPT
     const auto& query = archive();
     set.stored.resize(set.txs->size());
     set.sigops_of.resize(set.txs->size());
+    set.groups.resize(set.txs->size(), ungrouped);
+    set.given.resize(set.txs->size());
     for (size_t index{}; index < set.txs->size(); ++index)
     {
         const auto& tx = *set.txs->at(index);
@@ -434,7 +441,7 @@ void chaser_transaction::count(submission& set, size_t index) const NOEXCEPT
 }
 
 // private
-// Running set is bounded by a block, and its coverage by pool limits.
+// A group is bounded by a block, and so is the running set unless it clears.
 code chaser_transaction::extend(bool& covered, submission& set,
     size_t index) NOEXCEPT
 {
@@ -445,35 +452,87 @@ code chaser_transaction::extend(bool& covered, submission& set,
     if (!query.pool.get_pool_candidate(set.graph, tx, ctx))
         return fault(database::error::integrity);
 
-    if (!set.running)
-        set.first = index;
-
-    set.running = true;
+    set.candidates.push_back(index);
     count(set, index);
 
+    // A package beyond bounds joins all running groups.
     const auto limit = block_limit();
-    if (set.weight > limit.weight || set.sigops > limit.sigops)
+    std::vector<size_t> related{};
+    const auto relating = query.pool.get_pool_related(related, set.graph,
+        limit);
+    if (relating == database::error::pool_limit)
+    {
+        for (size_t at{}; at < sub1(set.candidates.size()); ++at)
+            related.push_back(at);
+    }
+    else if (relating)
+    {
+        return fault(relating);
+    }
+
+    std::unordered_set<size_t> joined{};
+    for (const auto at: related)
+    {
+        const auto group = set.groups.at(set.candidates.at(at));
+        if (group != ungrouped)
+            joined.insert(group);
+    }
+
+    uint64_t weight{}, sigops{};
+    std::vector<size_t> given{}, measured{};
+    for (size_t at{}; at < set.candidates.size(); ++at)
+    {
+        const auto tx_index = set.candidates.at(at);
+        if (set.given.at(tx_index))
+        {
+            given.push_back(at);
+            continue;
+        }
+
+        const auto group = set.groups.at(tx_index);
+        if (tx_index != index && !joined.contains(group))
+            continue;
+
+        const auto totals = pool::algorithm::from_column(
+            set.graph.totals.at(at));
+        weight = ceilinged_add<uint64_t>(weight, totals.weight);
+        sigops = ceilinged_add<uint64_t>(sigops, totals.sigops);
+        measured.push_back(at);
+    }
+
+    set.first = set.candidates.at(measured.front());
+    if (weight > limit.weight || sigops > limit.sigops)
+    {
+        LOGP("Pool limit [" << encode_hash(tx.get_hash(false))
+            << "] group over a block.");
+        return database::error::pool_limit;
+    }
+
+    const auto& settings = node_settings().pool;
+    const auto start = now();
+    const auto ec = query.pool.get_pool_coverage(covered, set.graph, given,
+        measured, settings.minimum_fee_rate_(), limit);
+
+    report(pool_scan::coverage, start);
+    if (ec == database::error::pool_limit)
+    {
+        LOGP("Pool limit [" << encode_hash(tx.get_hash(false)) << "] "
+            << describe_limit(query, set.graph, measured, limit));
+        return ec;
+    }
+
+    if (ec)
+        return fault(ec);
+
+    if (!covered && (set.weight > limit.weight || set.sigops > limit.sigops))
     {
         LOGP("Pool limit [" << encode_hash(tx.get_hash(false))
             << "] running set over a block.");
         return database::error::pool_limit;
     }
 
-    const auto& settings = node_settings().pool;
-    const auto start = now();
-    const auto ec = query.pool.get_pool_coverage(covered, set.graph, set.given,
-        settings.minimum_fee_rate_(), limit);
-
-    report(pool_scan::coverage, start);
-    if (ec == database::error::pool_limit)
-    {
-        LOGP("Pool limit [" << encode_hash(tx.get_hash(false)) << "] "
-            << describe_limit(query, set.graph, set.given, limit));
-        return ec;
-    }
-
-    if (ec)
-        return fault(ec);
+    for (const auto at: measured)
+        set.groups.at(set.candidates.at(at)) = set.first;
 
     if (covered)
         fire_span(events::pool_coverage_usecs, start);
@@ -482,25 +541,27 @@ code chaser_transaction::extend(bool& covered, submission& set,
 }
 
 // private
-// Running set before index, without any tx passed over.
-code chaser_transaction::restore(submission& set, size_t index) NOEXCEPT
+// Running and given txs of the set, without any tx passed over or stored.
+code chaser_transaction::restore(submission& set) NOEXCEPT
 {
     auto& query = archive();
     const auto ctx = database::context::from(context_.pool);
     set.graph = {};
+    set.candidates.clear();
     set.weight = set.sigops = zero;
-    set.running = false;
-    for (auto at = set.first; at < index; ++at)
+    for (size_t at{}; at < set.txs->size(); ++at)
     {
-        if (set.stored.at(at))
+        const bool given = set.given.at(at);
+        if (set.stored.at(at) || (!given && set.groups.at(at) == ungrouped))
             continue;
 
         const auto& tx = *set.txs->at(at);
         if (!query.pool.get_pool_candidate(set.graph, tx, ctx))
             return fault(database::error::integrity);
 
-        count(set, at);
-        set.running = true;
+        set.candidates.push_back(at);
+        if (!given)
+            count(set, at);
     }
 
     return error::success;
@@ -509,18 +570,20 @@ code chaser_transaction::restore(submission& set, size_t index) NOEXCEPT
 // private
 // In a test, cleared txs are not pooled, so remain given candidates.
 code chaser_transaction::clear(size_t& at, submission& set,
-    size_t index) NOEXCEPT
+    size_t group) NOEXCEPT
 {
-    if (set.test)
-        set.given = set.graph.candidates.size();
-    else
-        set.graph = {};
-
     database::tx_links admitted{};
-    for (at = set.first; !set.test && at <= index; ++at)
+    for (at = group; at < set.txs->size(); ++at)
     {
-        if (set.stored.at(at))
+        if (set.groups.at(at) != group)
             continue;
+
+        set.groups.at(at) = ungrouped;
+        if (set.test)
+        {
+            set.given.at(at) = true;
+            continue;
+        }
 
         database::tx_link link{};
         const auto& tx = *set.txs->at(at);
@@ -532,15 +595,11 @@ code chaser_transaction::clear(size_t& at, submission& set,
         set.cleared = true;
     }
 
+    at = group;
     if (!admitted.empty() && !relay(admitted, set.slot, relay_.relaying))
-    {
-        at = set.first;
         return fault(database::error::integrity);
-    }
 
-    set.running = false;
-    set.weight = set.sigops = zero;
-    return error::success;
+    return restore(set);
 }
 
 // validation
