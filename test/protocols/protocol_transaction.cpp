@@ -851,6 +851,20 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__memory_pool__child_pays_for_paren
     BC_REQUIRE_EQUAL(announced(2), expected);
 }
 
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__memory_pool__second_request__no_inventory, chaser_transaction_memory_pool_setup_fixture)
+{
+    const auto tx = spend(parent_value);
+    const hashes expected{ tx->hash(false) };
+    BC_REQUIRE_EQUAL(submit(package({ tx })).first, node::error::success);
+    BC_REQUIRE(handshake(0, peer::level::maximum_protocol, true));
+
+    send(peer::memory_pool{}, node_version->value);
+    BC_REQUIRE_EQUAL(announced(1), expected);
+
+    send(peer::memory_pool{}, node_version->value);
+    BC_REQUIRE(!received_before_pong(peer::inventory::command));
+}
+
 BC_FIXTURE_TEST_CASE(protocol_transaction_out__memory_pool__relayed__not_announced_again, chaser_transaction_memory_pool_setup_fixture)
 {
     const auto first = spend(parent_value);
