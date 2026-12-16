@@ -110,6 +110,15 @@ BC_AUTO_TEST_CASE(error_t__code__sacrificed_channel__true_expected_message)
     BC_REQUIRE_EQUAL(ec.message(), "sacrificed channel");
 }
 
+BC_AUTO_TEST_CASE(error_t__code__channel_lowered__true_expected_message)
+{
+    constexpr auto value = error::channel_lowered;
+    const auto ec = code(value);
+    BC_REQUIRE(ec);
+    BC_REQUIRE(ec == value);
+    BC_REQUIRE_EQUAL(ec.message(), "channel lowered");
+}
+
 BC_AUTO_TEST_CASE(error_t__code__suspended_channel__true_expected_message)
 {
     constexpr auto value = error::suspended_channel;

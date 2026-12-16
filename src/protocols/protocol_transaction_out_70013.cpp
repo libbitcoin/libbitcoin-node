@@ -137,7 +137,7 @@ bool protocol_transaction_out_70013::handle_receive_fee_filter(const code& ec,
         {
             LOGR("Fee filter lowered within period by [" << opposite()
                 << "].");
-            stop(network::error::protocol_violation);
+            stop(error::channel_lowered);
             return false;
         }
 

@@ -40,6 +40,7 @@ DEFINE_ERROR_T_MESSAGE_MAP(error)
     { stalled_channel, "stalled channel" },
     { exhausted_channel, "exhausted channel" },
     { sacrificed_channel, "sacrificed channel" },
+    { channel_lowered, "channel lowered" },
     { suspended_channel, "suspended channel" },
     { suspended_service, "suspended service" },
 
