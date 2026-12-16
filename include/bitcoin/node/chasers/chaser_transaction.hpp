@@ -278,7 +278,10 @@ protected:
     bool stranded() const NOEXCEPT override;
 
 private:
-    // A set under submission, its running set and outcome.
+    // Group of a tx that is not running.
+    static constexpr size_t ungrouped = max_size_t;
+
+    // A set under submission, its running groups and outcome.
     struct submission
     {
         system::chain::transactions_cptr txs;
@@ -296,12 +299,13 @@ private:
         std::vector<size_t> sigops_of{};
         std::unordered_set<system::hash_digest> held{};
         database::pool_graph graph{};
+        std::vector<size_t> candidates{};
+        std::vector<size_t> groups{};
+        std::vector<bool> given{};
         uint64_t weight{};
         uint64_t sigops{};
-        size_t given{};
         size_t first{};
         size_t passed{};
-        bool running{};
         bool cleared{};
         code failure{};
     };
@@ -335,8 +339,8 @@ private:
     void pass_over(submission& set, size_t index, const code& ec) NOEXCEPT;
     void count(submission& set, size_t index) const NOEXCEPT;
     code extend(bool& covered, submission& set, size_t index) NOEXCEPT;
-    code restore(submission& set, size_t index) NOEXCEPT;
-    code clear(size_t& at, submission& set, size_t index) NOEXCEPT;
+    code restore(submission& set) NOEXCEPT;
+    code clear(size_t& at, submission& set, size_t group) NOEXCEPT;
 
     code check(const system::chain::transaction_cptrs& txs,
         const std::vector<bool>& stored, bool announced,
@@ -360,13 +364,13 @@ private:
     void start_scan(bool remap) NOEXCEPT;
     void start_revalidation() NOEXCEPT;
 
-    // Relay txs with their unconfirmed ancestry, marked held by origin, to
-    // each slot whose rate the sum of rows it lacks clears.
+    // Relay txs with their confirmable ancestry, marked held by origin, to
+    // each slot whose pool covers at its rate the rows it lacks.
     bool relay(const database::tx_links& links, size_t origin,
         uint64_t slots, object_key key={}) NOEXCEPT;
 
     // Relay confirmable txs in row order, each with ancestry slot lacks, where
-    // that clears slot's rate.
+    // slot's pool covers that at its rate.
     bool sweep_relay(size_t slot) NOEXCEPT;
 
     // Owe slot a sweep, made now unless swept since last block.
@@ -377,6 +381,15 @@ private:
 
     // The marks of the pool row, grown with the table.
     uint64_t& marks(size_t row) NOEXCEPT;
+
+    // Mark pooled txs and unconfirmed ancestry held by slot.
+    bool set_held(size_t slot, const database::tx_links& links) NOEXCEPT;
+
+    // Mark pooled txs of block held by every reserved slot.
+    void set_held(header_t link) NOEXCEPT;
+
+    // Carry marks to rows of txs pooled again from row on.
+    void follow(size_t row) NOEXCEPT;
 
     // The pool index follows blocks (pooling store and relay enabled).
     bool is_indexing() const NOEXCEPT;

@@ -315,8 +315,8 @@ void meters::collect_reasons(metric_families& out,
     auto& family = add_metric(out, to_name(event), metric::type::counter);
     for (size_t value{}; value <= reason::other; ++value)
     {
-        const std::string label{ network::reasons::to_string(
-            static_cast<reason>(value)) };
+        const auto code = static_cast<reason>(value);
+        const std::string label{ network::reasons::to_string(code) };
         family.add(slots.at(value).load(relaxed), { { "reason", label } });
     }
 }

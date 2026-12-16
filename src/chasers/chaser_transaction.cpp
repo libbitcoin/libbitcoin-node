@@ -242,7 +242,11 @@ void chaser_transaction::do_reorganized(header_t link) NOEXCEPT
 
     context_.top = query.to_parent(link);
     do_bump();
-    if (pooling_ && repool(link) && !sweep())
+    if (!pooling_ || !repool(link))
+        return;
+
+    set_held(link);
+    if (!sweep())
         fault(error::transaction11);
 }
 

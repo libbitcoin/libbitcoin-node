@@ -572,8 +572,8 @@ struct chaser_transaction_setup_fixture
             const node::pool_template_ptr& out,
             const node::template_txs_ptr&) NOEXCEPT
         {
-            promise.set_value({ ec, context.height,
-                out ? out->links : database::tx_links{} });
+            const auto links = out ? out->links : database::tx_links{};
+            promise.set_value({ ec, context.height, links });
         });
 
         return promise.get_future().get();
@@ -659,8 +659,8 @@ struct chaser_transaction_setup_fixture
         node_.get_pool_states(system::to_shared(links), conflicts,
             [&](const code& ec, const node::pool_states_cptr& states) NOEXCEPT
         {
-            promise.set_value({ ec, states ? *states :
-                database::pool_states{} });
+            const auto value = states ? *states : database::pool_states{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -674,8 +674,8 @@ struct chaser_transaction_setup_fixture
             system::to_shared(receipts), presented,
             [&](const code& ec, const node::pool_states_cptr& states) NOEXCEPT
         {
-            promise.set_value({ ec, states ? *states :
-                database::pool_states{} });
+            const auto value = states ? *states : database::pool_states{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -689,8 +689,8 @@ struct chaser_transaction_setup_fixture
         node_.get_pool_entries(system::to_shared(links), conflicts,
             [&](const code& ec, const node::pool_entries_cptr& entries) NOEXCEPT
         {
-            promise.set_value({ ec, entries ? *entries :
-                database::pool_entries{} });
+            const auto value = entries ? *entries : database::pool_entries{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -703,8 +703,8 @@ struct chaser_transaction_setup_fixture
         node_.get_pool_components(system::to_shared(receipts),
             [&](const code& ec, const node::pool_components_cptr& out) NOEXCEPT
         {
-            promise.set_value({ ec, out ? *out :
-                database::pool_components{} });
+            const auto value = out ? *out : database::pool_components{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -716,8 +716,8 @@ struct chaser_transaction_setup_fixture
         node_.get_confirmable_entries(conflicts, [&](const code& ec,
             const node::pool_entries_cptr& entries) NOEXCEPT
         {
-            promise.set_value({ ec, entries ? *entries :
-                database::pool_entries{} });
+            const auto value = entries ? *entries : database::pool_entries{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -758,8 +758,8 @@ struct chaser_transaction_setup_fixture
         node_.get_relative_entries(txs, ancestors, conflicts,
             [&](const code& ec, const node::pool_entries_cptr& entries) NOEXCEPT
         {
-            promise.set_value({ ec, entries ? *entries :
-                database::pool_entries{} });
+            const auto value = entries ? *entries : database::pool_entries{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -775,21 +775,11 @@ struct chaser_transaction_setup_fixture
         return link;
     }
 
-    // Confirm the top candidate block and notify of it.
-    database::header_link confirm_candidate()
-    {
-        const auto link = query_.to_candidate(query_.get_top_candidate());
-        if (!query_.push_confirmed(link, true))
-            return {};
-
-        node_.notify(node::error::success, chases::organized{ link });
-        return link;
-    }
-
     // Confirm a block of a coinbase, and the tx if any, in the store only,
-    // timestamped as given, or after genesis by its height if zero.
+    // timestamped as given, or after genesis by its height if zero, under
+    // the flags.
     database::header_link push(const chain::transaction::cptr& tx={},
-        uint32_t timestamp=0)
+        uint32_t timestamp=0, uint32_t flags=0)
     {
         const system::settings bitcoin{ chain::selection::mainnet };
         const auto& genesis = bitcoin.genesis_block;
@@ -815,7 +805,7 @@ struct chaser_transaction_setup_fixture
 
         const chain::block block{ header, txs };
         const auto at = possible_narrow_cast<uint32_t>(height);
-        const database::context context{ 0, at, 0 };
+        const database::context context{ flags, at, 0 };
         if (!query_.set(block, context, {}, false, true))
             return {};
 
@@ -1151,6 +1141,34 @@ struct chaser_transaction_pooling_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
+        })
+    {
+    }
+};
+
+struct chaser_transaction_fee_period_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_fee_period_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+            config.node.fee_filter_minutes = 60;
+        })
+    {
+    }
+};
+
+struct chaser_transaction_fee_drop_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_fee_drop_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+            config.node.fee_filter_minutes = 0;
         })
     {
     }

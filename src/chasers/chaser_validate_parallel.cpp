@@ -221,7 +221,7 @@ code chaser_validate::validate_view(const header_link& link, bool filter,
         query.get_block_prevouts(prevouts, selected, link, block) :
         query.get_silent_prevouts(prevouts, selected, link, block)) ||
         !block.populate(std::move(prevouts), selected))
-        return system::error::missing_previous_output;
+        return error::validate13;
 
     if (filter && !query.set_filter_body(link, block))
         return error::validate8;
@@ -238,11 +238,7 @@ code chaser_validate::complete_view(const header_link& link, bool filter,
     bool silent, bool bank) NOEXCEPT
 {
     auto& query = archive();
-    const auto ec = validate_view(link, filter, silent, bank);
-    if (ec == system::error::missing_previous_output)
-        return query.set_block_unconfirmable(link) ? ec : error::validate4;
-
-    if (ec)
+    if (const auto ec = validate_view(link, filter, silent, bank))
         return ec;
 
     // Valid must be set after set_filter_body.
@@ -272,11 +268,7 @@ code chaser_validate::complete_pooled(const header_link& link) NOEXCEPT
     auto& query = archive();
     if (filter_ && !database::is_filtered(query.get_block_state(link)))
     {
-        const auto ec = validate_view(link, true, false, false);
-        if (ec == system::error::missing_previous_output)
-            return error::validate11;
-
-        if (ec)
+        if (const auto ec = validate_view(link, true, false, false))
             return ec;
     }
 

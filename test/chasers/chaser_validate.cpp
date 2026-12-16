@@ -877,6 +877,15 @@ struct validate_missing_fixture
     }
 };
 
+struct validate_checkpointed_missing_fixture
+  : validate_setup_fixture
+{
+    validate_checkpointed_missing_fixture()
+      : validate_setup_fixture(validate_missing, {})
+    {
+    }
+};
+
 struct validate_checkpointed_fixture
   : validate_setup_fixture
 {
@@ -1244,6 +1253,13 @@ BC_FIXTURE_TEST_CASE(chaser_validate__start__overspent_coinbase__unconfirmable, 
 BC_FIXTURE_TEST_CASE(chaser_validate__start__missing_prevout__unconfirmable, validate_missing_fixture)
 {
     BC_REQUIRE(stated(validate_missing2(), database::is_unconfirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__checkpointed_missing_prevout__suspended_not_disorganized, validate_checkpointed_missing_fixture)
+{
+    BC_REQUIRE(await([&]() { return node_.suspended(); }));
+    BC_REQUIRE(!database::is_unconfirmable(state(validate_missing2())));
+    BC_REQUIRE_EQUAL(query_.get_top_candidate(), two);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_validate__start__checkpointed_candidates__organized, validate_checkpointed_fixture)

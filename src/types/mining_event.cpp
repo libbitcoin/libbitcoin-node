@@ -190,8 +190,8 @@ double mining_event::to_difficulty(uint32_t target) NOEXCEPT
 mining_event::object mining_event::registered(database::rig_id rid,
     const rig_record& rig, const worker_record& worker) NOEXCEPT
 {
-    const data_slice extranonce{ rig.extranonce.data(),
-        std::next(rig.extranonce.data(), rig.extranonce_size) };
+    const auto begin = rig.extranonce.data();
+    const data_slice extranonce{ begin, std::next(begin, rig.extranonce_size) };
     const network::config::authority address
     {
         network::config::from_address(rig.address), rig.port

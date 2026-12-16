@@ -18,6 +18,36 @@
  */
 #include "chaser_transaction_setup_fixture.hpp"
 
+// A spend of the parent to count anyone-can-spend outputs of the value.
+static chain::transaction::cptr fan(uint64_t value, size_t count) NOEXCEPT
+{
+    const chain::point point{ parent().hash(false), 0u };
+    const chain::operations ops{ { chain::opcode::push_positive_1 } };
+    const chain::output output{ value, chain::script{ ops } };
+    return std::make_shared<const chain::transaction>(chain::transaction
+    {
+        1u,
+        chain::inputs{ { point, chain::script{}, max_uint32 } },
+        chain::outputs(count, output),
+        0u
+    });
+}
+
+// A spend of the output of the hash at index to an anyone-can-spend output.
+static chain::transaction::cptr spend_at(const hash_digest& hash,
+    uint32_t index, uint64_t value) NOEXCEPT
+{
+    const chain::point point{ hash, index };
+    const chain::operations ops{ { chain::opcode::push_positive_1 } };
+    return std::make_shared<const chain::transaction>(chain::transaction
+    {
+        1u,
+        chain::inputs{ { point, chain::script{}, max_uint32 } },
+        chain::outputs{ { value, chain::script{ ops } } },
+        0u
+    });
+}
+
 BC_AUTO_TEST_SUITE(chaser_transaction_submit_tests)
 
 // submit
@@ -459,6 +489,71 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__submit__test_paid_then_paid_child__succ
     BC_REQUIRE_EQUAL(result.first, node::error::success);
     BC_REQUIRE(!query_.is_tx(parent->hash(false)));
     BC_REQUIRE(!query_.is_tx(child->hash(false)));
+}
+
+// groups
+
+// At the minimum rate a fan of two outputs costs 109 and a spend 94.
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit_announced__unpaid_then_unrelated_paid__paid_archived_fails_at_first, chaser_transaction_fee_setup_fixture)
+{
+    const auto parent = fan(49'925, two);
+    const auto unpaid = spend_at(parent->hash(false), 0, 49'925);
+    const auto paid = spend_at(parent->hash(false), 1, 48'925);
+    const auto pooled = submit(package({ parent }));
+    const auto result = submit_announced(package({ unpaid, paid }), node_.reserve_relay(node::relay_tier::manual));
+    BC_REQUIRE_EQUAL(pooled.first, node::error::success);
+    BC_REQUIRE_EQUAL(result.first, node::error::insufficient_fee);
+    BC_REQUIRE_EQUAL(result.second, zero);
+    BC_REQUIRE(!query_.is_tx(unpaid->hash(false)));
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(paid->hash(false))));
+}
+
+// At the minimum rate a fan of four outputs costs 139 and a spend 94.
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit_announced__unpaid_then_unrelated_at_minimum__all_but_first_archived, chaser_transaction_fee_setup_fixture)
+{
+    const auto parent = fan(24'950, 4);
+    const auto unpaid = spend_at(parent->hash(false), 0, 24'950);
+    const auto first = spend_at(parent->hash(false), 1, 24'850);
+    const auto second = spend_at(parent->hash(false), 2, 24'850);
+    const auto third = spend_at(parent->hash(false), 3, 24'850);
+    const auto pooled = submit(package({ parent }));
+    const auto result = submit_announced(package({ unpaid, first, second, third }), node_.reserve_relay(node::relay_tier::manual));
+    BC_REQUIRE_EQUAL(pooled.first, node::error::success);
+    BC_REQUIRE_EQUAL(result.first, node::error::insufficient_fee);
+    BC_REQUIRE_EQUAL(result.second, zero);
+    BC_REQUIRE(!query_.is_tx(unpaid->hash(false)));
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(first->hash(false))));
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(second->hash(false))));
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(third->hash(false))));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit__unpaid_after_paid_sibling__insufficient_fee, chaser_transaction_fee_setup_fixture)
+{
+    const auto parent = fan(49'925, two);
+    const auto paid = spend_at(parent->hash(false), 1, 48'925);
+    const auto unpaid = spend_at(parent->hash(false), 0, 49'925);
+    const auto pooled = submit(package({ parent }));
+    const auto first = submit(package({ paid }));
+    const auto second = submit(package({ unpaid }));
+    BC_REQUIRE_EQUAL(pooled.first, node::error::success);
+    BC_REQUIRE_EQUAL(first.first, node::error::success);
+    BC_REQUIRE_EQUAL(second.first, node::error::insufficient_fee);
+    BC_REQUIRE(!query_.is_tx(unpaid->hash(false)));
+}
+
+// The parent's surplus of 141 covers one unpaid child of 94, not two.
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit__unpaid_siblings__parent_pays_once, chaser_transaction_fee_setup_fixture)
+{
+    const auto parent = fan(49'875, two);
+    const auto first = spend_at(parent->hash(false), 0, 49'875);
+    const auto second = spend_at(parent->hash(false), 1, 49'875);
+    const auto pooled = submit(package({ parent }));
+    const auto paid = submit(package({ first }));
+    const auto unpaid = submit(package({ second }));
+    BC_REQUIRE_EQUAL(pooled.first, node::error::success);
+    BC_REQUIRE_EQUAL(paid.first, node::error::success);
+    BC_REQUIRE_EQUAL(unpaid.first, node::error::insufficient_fee);
+    BC_REQUIRE(!query_.is_tx(second->hash(false)));
 }
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__submit__internal_relative_lock__relative_time_locked, chaser_transaction_relative_setup_fixture)

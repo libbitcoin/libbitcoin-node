@@ -40,6 +40,7 @@ DEFINE_ERROR_T_MESSAGE_MAP(error)
     { stalled_channel, "stalled channel" },
     { exhausted_channel, "exhausted channel" },
     { sacrificed_channel, "sacrificed channel" },
+    { channel_lowered, "channel lowered" },
     { suspended_channel, "suspended channel" },
     { suspended_service, "suspended service" },
 
@@ -94,6 +95,7 @@ DEFINE_ERROR_T_MESSAGE_MAP(error)
     { validate10, "validate10" },
     { validate11, "validate11" },
     { validate12, "validate12" },
+    { validate13, "validate13" },
     { confirm1, "confirm1" },
     { confirm2, "confirm2" },
     { confirm3, "confirm3" },

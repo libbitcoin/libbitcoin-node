@@ -50,6 +50,7 @@ enum error_t : uint8_t
     stalled_channel,
     exhausted_channel,
     sacrificed_channel,
+    channel_lowered,
     suspended_channel,
     suspended_service,
 
@@ -104,6 +105,7 @@ enum error_t : uint8_t
     validate10,
     validate11,
     validate12,
+    validate13,
     confirm1,
     confirm2,
     confirm3,

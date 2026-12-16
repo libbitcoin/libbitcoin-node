@@ -66,8 +66,8 @@ struct BCN_API metric
     template <typename Value>
     void add(Value value, labels tags={}, std::string suffix={}) NOEXCEPT
     {
-        samples.push_back({ std::move(suffix), std::move(tags),
-            to_number(value) });
+        const auto number = to_number(value);
+        samples.push_back({ std::move(suffix), std::move(tags), number });
     }
 
     std::string name{};
