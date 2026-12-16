@@ -572,8 +572,8 @@ struct chaser_transaction_setup_fixture
             const node::pool_template_ptr& out,
             const node::template_txs_ptr&) NOEXCEPT
         {
-            promise.set_value({ ec, context.height,
-                out ? out->links : database::tx_links{} });
+            const auto links = out ? out->links : database::tx_links{};
+            promise.set_value({ ec, context.height, links });
         });
 
         return promise.get_future().get();
@@ -659,8 +659,8 @@ struct chaser_transaction_setup_fixture
         node_.get_pool_states(system::to_shared(links), conflicts,
             [&](const code& ec, const node::pool_states_cptr& states) NOEXCEPT
         {
-            promise.set_value({ ec, states ? *states :
-                database::pool_states{} });
+            const auto value = states ? *states : database::pool_states{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -674,8 +674,8 @@ struct chaser_transaction_setup_fixture
             system::to_shared(receipts), presented,
             [&](const code& ec, const node::pool_states_cptr& states) NOEXCEPT
         {
-            promise.set_value({ ec, states ? *states :
-                database::pool_states{} });
+            const auto value = states ? *states : database::pool_states{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -689,8 +689,8 @@ struct chaser_transaction_setup_fixture
         node_.get_pool_entries(system::to_shared(links), conflicts,
             [&](const code& ec, const node::pool_entries_cptr& entries) NOEXCEPT
         {
-            promise.set_value({ ec, entries ? *entries :
-                database::pool_entries{} });
+            const auto value = entries ? *entries : database::pool_entries{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -703,8 +703,8 @@ struct chaser_transaction_setup_fixture
         node_.get_pool_components(system::to_shared(receipts),
             [&](const code& ec, const node::pool_components_cptr& out) NOEXCEPT
         {
-            promise.set_value({ ec, out ? *out :
-                database::pool_components{} });
+            const auto value = out ? *out : database::pool_components{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -716,8 +716,8 @@ struct chaser_transaction_setup_fixture
         node_.get_confirmable_entries(conflicts, [&](const code& ec,
             const node::pool_entries_cptr& entries) NOEXCEPT
         {
-            promise.set_value({ ec, entries ? *entries :
-                database::pool_entries{} });
+            const auto value = entries ? *entries : database::pool_entries{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
@@ -758,8 +758,8 @@ struct chaser_transaction_setup_fixture
         node_.get_relative_entries(txs, ancestors, conflicts,
             [&](const code& ec, const node::pool_entries_cptr& entries) NOEXCEPT
         {
-            promise.set_value({ ec, entries ? *entries :
-                database::pool_entries{} });
+            const auto value = entries ? *entries : database::pool_entries{};
+            promise.set_value({ ec, value });
         });
 
         return promise.get_future().get();
