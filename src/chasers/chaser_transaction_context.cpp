@@ -450,8 +450,8 @@ bool chaser_transaction::unvalidate(header_t link) NOEXCEPT
     return true;
 }
 
-// Pooled in block order under block context,
-// excluding any confirmed (by another block).
+// Pooled in block order under block context, excluding any confirmed (by
+// another block), any pruned, and any descendant of a pruned tx in the block.
 bool chaser_transaction::repool(header_t link) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -467,6 +467,12 @@ bool chaser_transaction::repool(header_t link) NOEXCEPT
     if (!reusable(ctx))
         return true;
 
+    hash_set excluded{};
+    const auto spends_excluded = [&](const auto& in) NOEXCEPT
+    {
+        return excluded.contains(in->point().hash());
+    };
+
     // The coinbase is never pooled.
     for (auto it = std::next(txs.cbegin()); it != txs.cend(); ++it)
     {
@@ -474,11 +480,23 @@ bool chaser_transaction::repool(header_t link) NOEXCEPT
         if (query.is_pooled(fk) || query.is_confirmed_tx(fk))
             continue;
 
+        if (query.is_pruned_tx(fk))
+        {
+            excluded.insert(query.get_tx_key(fk));
+            continue;
+        }
+
         const auto tx = query.get_transaction(fk, true);
         if (!tx || !query.populate_with_metadata(*tx))
         {
             fault(error::transaction7);
             return false;
+        }
+
+        if (std::ranges::any_of(*tx->inputs_ptr(), spends_excluded))
+        {
+            excluded.insert(tx->get_hash(false));
+            continue;
         }
 
         // Block txs are already silent indexed.

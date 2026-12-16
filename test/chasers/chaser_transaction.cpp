@@ -260,6 +260,35 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__start__pool_top_popped__relative_spende
     BC_REQUIRE_EQUAL(height.value, max_uint32);
 }
 
+BC_FIXTURE_TEST_CASE(chaser_transaction__start__pool_top_popped__pruned_tx_not_pooled_spender_not_confirmable, chaser_transaction_unapplied_pruned_setup_fixture)
+{
+    const auto& txs = *reorganized_block().transactions_ptr();
+    const auto stored = query_.to_tx(txs.at(1)->hash(false));
+    BC_REQUIRE(query_.is_pruned_tx(stored));
+
+    // The submission is posted behind the start.
+    BC_REQUIRE_EQUAL(submit(package({})).first, node::error::empty_package);
+    BC_REQUIRE(!node_.suspended());
+    BC_REQUIRE(!query_.is_pooled(stored));
+
+    const auto spender = query_.to_tx(unapplied_spender()->hash(false));
+    BC_REQUIRE(query_.is_pooled(spender));
+    BC_REQUIRE(query_.get_tx_state(spender) != database::tx_state::confirmable);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__start__pool_top_popped__pruned_tx_descendants_not_pooled, chaser_transaction_unapplied_mixed_setup_fixture)
+{
+    const auto& txs = *reorganized_block().transactions_ptr();
+
+    // The submission is posted behind the start.
+    BC_REQUIRE_EQUAL(submit(package({})).first, node::error::empty_package);
+    BC_REQUIRE(!node_.suspended());
+    BC_REQUIRE(!query_.is_pooled(query_.to_tx(txs.at(1)->hash(false))));
+    BC_REQUIRE(!query_.is_pooled(query_.to_tx(mixed_child()->hash(false))));
+    BC_REQUIRE(!query_.is_pooled(query_.to_tx(mixed_grandchild()->hash(false))));
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(mixed_unrelated()->hash(false))));
+}
+
 BC_FIXTURE_TEST_CASE(chaser_transaction__organized__block__pool_top, chaser_transaction_single_setup_fixture)
 {
     const auto block = confirm();
