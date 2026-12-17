@@ -508,7 +508,8 @@ struct chaser_transaction_setup_fixture
             relays_->marked = marked;
         }
 
-        node_.notify(node::error::success, chases::relay{ to_shared<chases::relay::items>() });
+        const auto marker = to_shared<chases::relay::items>();
+        node_.notify(node::error::success, chases::relay{ marker });
         arrived.wait();
         std::unique_lock lock{ relays_->mutex };
         return relays_->events.size();

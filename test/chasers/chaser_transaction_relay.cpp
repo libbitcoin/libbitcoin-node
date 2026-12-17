@@ -427,17 +427,22 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__relay_pool__child_pays_for_parent__one_
     const auto low = spend(parent_value - 1'000);
     const auto high = spend(low->hash(false), parent_value - 21'000);
     const relayed expected{ { low->hash(false), 0b01 }, { high->hash(false), 0b01 } };
-    BC_REQUIRE_EQUAL(submit(package({ low, high })).first, node::error::success);
+    const auto submitted = submit(package({ low, high })).first;
     recording();
-    BC_REQUIRE_EQUAL(node_.reserve_relay(node::relay_tier::manual), 0u);
-    node_.set_relay_rate(0, 100'000);
-    node_.relay_pool(0);
+    const auto slot = node_.reserve_relay(node::relay_tier::manual);
+    node_.set_relay_rate(slot, 100'000);
+    node_.relay_pool(slot);
 
     const auto events = record();
-    node_.activate_relay(0, relays_->key);
-    BC_REQUIRE(!get_confirmable_txs().first);
-    BC_REQUIRE_EQUAL(record(), add1(events));
-    BC_REQUIRE(recorded(events) == expected);
+    node_.activate_relay(slot, relays_->key);
+    const auto swept = get_confirmable_txs().first;
+    const auto count = record();
+    const auto actual = recorded(events);
+    BC_REQUIRE_EQUAL(submitted, node::error::success);
+    BC_REQUIRE_EQUAL(slot, 0u);
+    BC_REQUIRE(!swept);
+    BC_REQUIRE_EQUAL(count, add1(events));
+    BC_REQUIRE(actual == expected);
 }
 
 // A compaction renumbers the kept row, which keeps its mark.
