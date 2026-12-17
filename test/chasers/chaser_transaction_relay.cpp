@@ -181,6 +181,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__relay__child_pays_for_parent__both_in_o
 
     const auto second = record();
     BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
+    BC_REQUIRE_EQUAL(record(), add1(second));
     BC_REQUIRE(recorded(second) == expected);
 }
 
@@ -417,6 +418,25 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__release_relay__reserved_again__marks_cl
     node_.set_relay_rate(0, 1);
     node_.set_relay_rate(0, 0);
     BC_REQUIRE(!get_confirmable_txs().first);
+    BC_REQUIRE(recorded(events) == expected);
+}
+
+// A sweep relays the uncovered parent with the child that pays for it.
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay_pool__child_pays_for_parent__one_event, chaser_transaction_pooling_setup_fixture)
+{
+    const auto low = spend(parent_value - 1'000);
+    const auto high = spend(low->hash(false), parent_value - 21'000);
+    const relayed expected{ { low->hash(false), 0b01 }, { high->hash(false), 0b01 } };
+    BC_REQUIRE_EQUAL(submit(package({ low, high })).first, node::error::success);
+    recording();
+    BC_REQUIRE_EQUAL(node_.reserve_relay(node::relay_tier::manual), 0u);
+    node_.set_relay_rate(0, 100'000);
+    node_.relay_pool(0);
+
+    const auto events = record();
+    node_.activate_relay(0, relays_->key);
+    BC_REQUIRE(!get_confirmable_txs().first);
+    BC_REQUIRE_EQUAL(record(), add1(events));
     BC_REQUIRE(recorded(events) == expected);
 }
 

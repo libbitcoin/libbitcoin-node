@@ -705,7 +705,7 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__relay_event__missing_tx_70001__no
     BC_REQUIRE(handshake(0, peer::level::bip37, true));
     BC_REQUIRE(!received_before_pong(peer::inventory::command));
 
-    node_.notify(node::error::success, chases::relay{ node::transaction_t{ 42 }, max_uint64 });
+    node_.notify(node::error::success, chases::relay{ to_shared(chases::relay::items{ { 42, max_uint64 } }) });
 
     // The announcement of a subsequent tx orders the missing tx event.
     const auto tx = spend(parent_value);
@@ -723,7 +723,7 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__relay_event__missing_tx_70013__no
     BC_REQUIRE(handshake(0, peer::level::maximum_protocol, true));
     BC_REQUIRE(!received_before_pong(peer::inventory::command));
 
-    node_.notify(node::error::success, chases::relay{ node::transaction_t{ 42 }, max_uint64 });
+    node_.notify(node::error::success, chases::relay{ to_shared(chases::relay::items{ { 42, max_uint64 } }) });
 
     // The announcement of a subsequent tx orders the missing tx event.
     const auto tx = spend(parent_value);
@@ -734,6 +734,22 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__relay_event__missing_tx_70013__no
     BC_REQUIRE(message);
     BC_REQUIRE_EQUAL(message->items.size(), one);
     BC_REQUIRE(message->items.front().hash == tx->hash(false));
+}
+
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__relay_event__child_pays_for_parent__one_inventory, chaser_transaction_pooling_setup_fixture)
+{
+    const auto low = spend(parent_value - 1'000);
+    const auto high = spend(low->hash(false), parent_value - 21'000);
+    BC_REQUIRE(handshake(0, peer::level::maximum_protocol, true));
+    send(peer::fee_filter{ 100'000 }, node_version->value);
+    BC_REQUIRE(!received_before_pong(peer::inventory::command));
+    BC_REQUIRE_EQUAL(submit(package({ low, high })).first, node::error::success);
+
+    const auto message = peer::inventory::deserialize(node_version->value, receive(peer::inventory::command));
+    BC_REQUIRE(message);
+    BC_REQUIRE_EQUAL(message->items.size(), two);
+    BC_REQUIRE(message->items.front().hash == low->hash(false));
+    BC_REQUIRE(message->items.back().hash == high->hash(false));
 }
 
 BC_FIXTURE_TEST_CASE(protocol_transaction_out__stale_event__became_current__fee_filter, chaser_transaction_relay_setup_fixture)
