@@ -101,6 +101,12 @@ void protocol::get_template(bool detailed,
     session_->get_template(detailed, std::move(handler));
 }
 
+void protocol::get_successor(uint64_t sequence, size_t height,
+    successor_handler&& handler) NOEXCEPT
+{
+    session_->get_successor(sequence, height, std::move(handler));
+}
+
 void protocol::demand_template(bool demand) NOEXCEPT
 {
     session_->demand_template(demand);

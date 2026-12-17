@@ -138,7 +138,7 @@ struct chaser_template_setup_fixture
 
     inline chaser_template_setup_fixture(uint64_t increase=zero,
         const initializer& setup=stored_parent, uint32_t shares=max_uint32,
-        uint16_t blocks=1)
+        uint16_t blocks=1, uint32_t coinbase=2'000)
       : p2p_setup_fixture(setup, [=](configuration& config)
         {
             using deployment = chain::chain_state::deployment;
@@ -147,6 +147,7 @@ struct chaser_template_setup_fixture
             config.node.mine.template_fee_increase = increase;
             config.node.mine.maximum_shares = shares;
             config.node.mine.compactor_blocks = blocks;
+            config.node.mine.coinbase_weight = coinbase;
             constexpr auto always = deployment::always_active;
             config.bitcoin.bip9_bit0_deployment.start = always;
         })
@@ -173,6 +174,19 @@ struct chaser_template_setup_fixture
             const node::block_template::cptr& held) NOEXCEPT
         {
             promise.set_value(held);
+        });
+
+        return promise.get_future().get();
+    }
+
+    // The successor at height of the template of sequence, null if none.
+    node::pool_template_cptr successor(uint64_t sequence, size_t height)
+    {
+        std::promise<node::pool_template_cptr> promise{};
+        node_.get_successor(sequence, height, [&](const code&,
+            const node::pool_template_cptr& block) NOEXCEPT
+        {
+            promise.set_value(block);
         });
 
         return promise.get_future().get();
@@ -596,6 +610,17 @@ struct chaser_template_increase_setup_fixture
     }
 };
 
+// A block holds one tx of a single input and output (weight 244).
+struct chaser_template_drain_setup_fixture
+  : chaser_template_setup_fixture
+{
+    inline chaser_template_drain_setup_fixture()
+      : chaser_template_setup_fixture(zero, stored_parent, max_uint32, 1,
+          3'999'368)
+    {
+    }
+};
+
 BC_FIXTURE_TEST_SUITE(chaser_template_tests, chaser_template_setup_fixture)
 
 BC_AUTO_TEST_CASE(chaser_template__get_template__started__empty)
@@ -759,6 +784,75 @@ BC_FIXTURE_TEST_CASE(chaser_template__get_template__fees_over_increase__replaced
     const auto ec = submit(package({ spend(parent_value - 1'001u) }));
     BC_REQUIRE_EQUAL(ec, node::error::success);
     BC_REQUIRE_EQUAL(held()->sequence, 2u);
+}
+
+// get_successor
+
+BC_AUTO_TEST_CASE(chaser_template__get_successor__empty_pool__null)
+{
+    const auto current = held();
+    BC_REQUIRE(!successor(current->sequence, 3));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_successor__template_height__null)
+{
+    const auto current = held();
+    BC_REQUIRE(!successor(current->sequence, 2));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_successor__other_sequence__null)
+{
+    const auto tx = spend(parent_value);
+    const auto ec = submit(package({ tx }));
+    const auto current = held();
+    BC_REQUIRE_EQUAL(ec, node::error::success);
+    BC_REQUIRE(!successor(add1(current->sequence), 3));
+}
+
+BC_AUTO_TEST_CASE(chaser_template__get_successor__one_block__null)
+{
+    const auto first = spend(parent_value);
+    const auto second = spend(first->hash(false), parent_value);
+    const auto ec = submit(package({ first, second }));
+    const auto current = held();
+    BC_REQUIRE_EQUAL(ec, node::error::success);
+    BC_REQUIRE_EQUAL(current->links.size(), 2u);
+    BC_REQUIRE(!successor(current->sequence, 3));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_template__get_successor__chain_over_blocks__drained_in_order, chaser_template_drain_setup_fixture)
+{
+    const auto first = spend(parent_value - 300u);
+    const auto second = spend(first->hash(false), parent_value - 800u);
+    const auto first_ec = submit(package({ first }));
+    const auto second_ec = submit(package({ second }));
+    const auto current = held();
+    const auto next = successor(current->sequence, 3);
+    const auto last = successor(current->sequence, 4);
+    BC_REQUIRE_EQUAL(first_ec, node::error::success);
+    BC_REQUIRE_EQUAL(second_ec, node::error::success);
+    BC_REQUIRE(current->links == database::tx_links{ link(first) });
+    BC_REQUIRE(next->links == database::tx_links{ link(second) });
+    BC_REQUIRE_EQUAL(next->fees, 500u);
+    BC_REQUIRE(!last);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_template__get_successor__beyond_next__drained_to_height, chaser_template_drain_setup_fixture)
+{
+    const auto first = spend(parent_value - 300u);
+    const auto second = spend(first->hash(false), parent_value - 800u);
+    const auto third = spend(second->hash(false), parent_value - 1'000u);
+    const auto first_ec = submit(package({ first }));
+    const auto second_ec = submit(package({ second }));
+    const auto third_ec = submit(package({ third }));
+    const auto current = held();
+    const auto last = successor(current->sequence, 4);
+    const auto next = successor(current->sequence, 3);
+    BC_REQUIRE_EQUAL(first_ec, node::error::success);
+    BC_REQUIRE_EQUAL(second_ec, node::error::success);
+    BC_REQUIRE_EQUAL(third_ec, node::error::success);
+    BC_REQUIRE(next->links == database::tx_links{ link(second) });
+    BC_REQUIRE(last->links == database::tx_links{ link(third) });
 }
 
 // mining pool

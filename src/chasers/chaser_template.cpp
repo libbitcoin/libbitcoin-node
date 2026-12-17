@@ -202,6 +202,23 @@ void chaser_template::do_get_template(bool detailed,
     build();
 }
 
+void chaser_template::get_successor(uint64_t sequence, size_t height,
+    successor_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_successor, sequence, height, std::move(handler));
+}
+
+void chaser_template::do_get_successor(uint64_t sequence, size_t height,
+    const successor_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    pending_.push_back({ sequence, height, handler });
+    serve();
+}
+
 void chaser_template::demand_template(bool demand) NOEXCEPT
 {
     if (closed())
@@ -785,7 +802,7 @@ void chaser_template::build() NOEXCEPT
     const auto elapsed = std::chrono::steady_clock::now() - requested_;
     detailed_ = detailed_ && (elapsed < expiry);
     building_ = true;
-    request_template(detailed_, BIND(handle_build, _1, _2, _3, _4, _5,
+    request_template(detailed_, BIND(handle_build, _1, _2, _3, _4, _5, _6,
         pool_generation(), moves_, detailed_));
 }
 
@@ -793,10 +810,11 @@ void chaser_template::build() NOEXCEPT
 void chaser_template::handle_build(const code& ec,
     const chain::context& context, const hash_digest& previous,
     const pool_template_ptr& built, const template_txs_ptr& txs,
-    uint64_t generation, size_t moves, bool detailed) NOEXCEPT
+    const template_projection::ptr& projection, uint64_t generation,
+    size_t moves, bool detailed) NOEXCEPT
 {
-    POST(do_build, ec, context, previous, built, txs, generation, moves,
-        detailed);
+    POST(do_build, ec, context, previous, built, txs, projection, generation,
+        moves, detailed);
 }
 
 // private
@@ -804,7 +822,8 @@ void chaser_template::handle_build(const code& ec,
 void chaser_template::do_build(const code& ec,
     const chain::context& context, const hash_digest& previous,
     const pool_template_ptr& built, const template_txs_ptr& txs,
-    uint64_t generation, size_t moves, bool detailed) NOEXCEPT
+    const template_projection::ptr& projection, uint64_t generation,
+    size_t moves, bool detailed) NOEXCEPT
 {
     BC_ASSERT(stranded());
     building_ = false;
@@ -818,6 +837,8 @@ void chaser_template::do_build(const code& ec,
     if (ec == network::error::service_stopped)
     {
         held_.reset();
+        projection_.reset();
+        successors_.clear();
         complete(ec);
         return;
     }
@@ -826,6 +847,8 @@ void chaser_template::do_build(const code& ec,
     if (ec == error::pooling_disabled)
     {
         const auto held = std::exchange(held_, {});
+        projection_.reset();
+        successors_.clear();
         complete(ec);
         if (held)
             notify(error::success, chases::template_{ held->context.height });
@@ -846,20 +869,22 @@ void chaser_template::do_build(const code& ec,
     }
 
     built_ = generation;
-    replace(context, previous, *built, *txs, detailed);
+    replace(context, previous, *built, *txs, projection, detailed);
     moved_ = moves;
     complete(error::success);
 }
 
 // private
-// Held template is replaced if not of top, less detailed, or outbid.
+// Held template is replaced if not of top, less detailed, outbid, or its
+// projection is no longer of the pool.
 void chaser_template::replace(const chain::context& context,
     const hash_digest& previous, database::pool_template& built,
-    database::template_txs& txs, bool detailed) NOEXCEPT
+    database::template_txs& txs, const template_projection::ptr& projection,
+    bool detailed) NOEXCEPT
 {
     BC_ASSERT(stranded());
     const auto increase = node_settings().mine.template_fee_increase;
-    const auto current = held_ && (moved_ == moves_) &&
+    const auto current = held_ && !stale_ && (moved_ == moves_) &&
         (held_->previous == previous) && (held_->detailed || !detailed);
 
     if (current && (floored_subtract(built.fees, held_->fees) <= increase))
@@ -884,6 +909,10 @@ void chaser_template::replace(const chain::context& context,
         std::move(txs)
     });
 
+    projection_ = projection;
+    successors_.clear();
+    drained_ = projection->projection.exhausted;
+    stale_ = false;
     generation_.store(sequence, std::memory_order_relaxed);
     fire(events::template_issued, count);
     notify(error::success, chases::template_{ context.height });
@@ -896,6 +925,124 @@ void chaser_template::complete(const code& ec) NOEXCEPT
     const auto handlers = std::exchange(waiting_, {});
     for (const auto& handler: handlers)
         handler(ec, ec ? block_template::cptr{} : held_);
+
+    serve();
+}
+
+// successors
+// ----------------------------------------------------------------------------
+
+// private
+// Successors of a moved chain, or of a projection no longer of the pool, wait
+// for the held template to be replaced, which then answers them as not held.
+void chaser_template::serve() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+    {
+        const auto requests = std::exchange(pending_, {});
+        for (const auto& request: requests)
+            request.handler(network::error::service_stopped, {});
+
+        return;
+    }
+
+    if (extending_)
+        return;
+
+    size_t count{};
+    auto rebuild = false;
+    const auto requests = std::exchange(pending_, {});
+    for (const auto& request: requests)
+    {
+        if (!held_ || held_->sequence != request.sequence ||
+            request.height <= held_->context.height)
+        {
+            request.handler(error::success, {});
+            continue;
+        }
+
+        const auto offset = request.height - held_->context.height;
+        if (stale_ || (moved_ != moves_))
+        {
+            rebuild = true;
+            pending_.push_back(request);
+        }
+        else if (offset <= successors_.size())
+        {
+            request.handler(error::success, successors_.at(sub1(offset)));
+        }
+        else if (drained_)
+        {
+            request.handler(error::success, {});
+        }
+        else
+        {
+            count = std::max(count, offset);
+            pending_.push_back(request);
+        }
+    }
+
+    if (rebuild)
+    {
+        build();
+        return;
+    }
+
+    if (is_zero(count))
+        return;
+
+    // The template is the first block of its projection.
+    extending_ = true;
+    request_successors(projection_, add1(count),
+        BIND(handle_successors, _1, _2, projection_));
+}
+
+// private
+void chaser_template::handle_successors(const code& ec,
+    const pool_templates_ptr& built,
+    const template_projection::ptr& projection) NOEXCEPT
+{
+    POST(do_successors, ec, built, projection);
+}
+
+// private
+// Successors built from a template since replaced are discarded.
+void chaser_template::do_successors(const code& ec,
+    const pool_templates_ptr& built,
+    const template_projection::ptr& projection) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    extending_ = false;
+
+    if (ec)
+    {
+        const auto expected = (ec == network::error::service_stopped) ||
+            (ec == error::pooling_disabled);
+        const auto failed = expected ? ec : fault(ec);
+        const auto requests = std::exchange(pending_, {});
+        for (const auto& request: requests)
+            request.handler(failed, {});
+
+        return;
+    }
+
+    if (projection == projection_)
+    {
+        if (built)
+        {
+            for (auto& block: *built)
+                successors_.push_back(to_shared(std::move(block)));
+
+            drained_ = projection->projection.exhausted || built->empty();
+        }
+        else
+        {
+            stale_ = true;
+        }
+    }
+
+    serve();
 }
 
 // timer

@@ -209,6 +209,12 @@ void session::get_template(bool detailed,
     node_.get_template(detailed, std::move(handler));
 }
 
+void session::get_successor(uint64_t sequence, size_t height,
+    successor_handler&& handler) NOEXCEPT
+{
+    node_.get_successor(sequence, height, std::move(handler));
+}
+
 void session::demand_template(bool demand) NOEXCEPT
 {
     node_.demand_template(demand);
