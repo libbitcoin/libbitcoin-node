@@ -177,7 +177,8 @@ enum class chase
     /// Issued by 'transaction' and handled by [clients].
     transaction,
 
-    /// Pooled transaction has been relayed to word of slots, in order.
+    /// Pooled transactions have been relayed, each to its word of slots.
+    /// One event per relay decision, as a split package is lost to the peer.
     /// Issued by 'transaction' and handled by 'protocol_transaction_out'.
     relay,
 
@@ -372,9 +373,16 @@ struct transaction
 
 struct relay
 {
+    struct item
+    {
+        transaction_t link;
+        uint64_t slots;
+    };
+
+    using items = std::vector<item>;
+
     static constexpr chase id{ chase::relay };
-    transaction_t link;
-    uint64_t slots;
+    std::shared_ptr<const items> txs;
 };
 
 struct template_

@@ -47,6 +47,7 @@ public:
     void stopping(const code& ec) NOEXCEPT override;
 
 protected:
+    using relay_items = chases::relay::items;
     using inventory_items = network::messages::peer::inventory_items;
     using inventory_item = network::messages::peer::inventory_item;
 
@@ -65,8 +66,9 @@ protected:
     virtual bool handle_chase(const code& ec, event_value value) NOEXCEPT;
     void subscribed(const code& ec, object_key key) NOEXCEPT override;
 
-    /// Announce the relayed tx if the channel's slot is in the word.
-    virtual bool do_announce(transaction_t link, uint64_t slots) NOEXCEPT;
+    /// Announce the relayed txs with the channel's slot in the word.
+    virtual bool do_announce(
+        const std::shared_ptr<const relay_items>& txs) NOEXCEPT;
 
     /// The channel's relay slot is in the word.
     virtual bool is_relayed(uint64_t slots) const NOEXCEPT;
