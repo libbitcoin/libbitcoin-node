@@ -140,6 +140,7 @@ bool protocol_transaction_out_106::handle_chase(const code&,
 // ----------------------------------------------------------------------------
 
 // Txs of a relay decision are queued in one strand turn, so ahead of the flush.
+// The queue is sent first if they could exceed the limit of its inv.
 bool protocol_transaction_out_106::do_announce(
     const std::shared_ptr<const relay_items>& txs) NOEXCEPT
 {
@@ -147,6 +148,9 @@ bool protocol_transaction_out_106::do_announce(
 
     if (stopped())
         return false;
+
+    if (queued_.size() > floored_subtract(max_inventory, txs->size()))
+        send_queued();
 
     for (const auto& tx: *txs)
         if (is_relayed(tx.slots) && !announce(tx_identifier(tx.link)))

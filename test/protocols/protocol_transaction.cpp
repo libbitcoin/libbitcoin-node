@@ -18,6 +18,86 @@
  */
 #include "../chasers/chaser_transaction_setup_fixture.hpp"
 
+// Announces every tx, as hashed from its link, so txs are not archived.
+class announce_accessor
+  : public protocol_transaction_out_106
+{
+public:
+    typedef std::shared_ptr<announce_accessor> ptr;
+
+    using protocol_transaction_out_106::protocol_transaction_out_106;
+    using protocol_transaction_out_106::do_announce;
+
+    static hash_digest to_hash(node::transaction_t link) NOEXCEPT
+    {
+        return sha256_hash(to_little_endian<uint64_t>(link));
+    }
+
+protected:
+    hash_digest tx_identifier(node::transaction_t link) const NOEXCEPT override
+    {
+        return to_hash(link);
+    }
+
+    bool is_relayed(uint64_t) const NOEXCEPT override
+    {
+        return true;
+    }
+};
+
+// The default backlog is below the size of the maximum inventory.
+struct announce_setup_fixture
+  : p2p_setup_fixture
+{
+    using decision = std::shared_ptr<const chases::relay::items>;
+
+    inline announce_setup_fixture()
+      : p2p_setup_fixture({}, [](configuration& config)
+        {
+            config.network.inbound.maximum_backlog = max_uint32;
+        })
+    {
+    }
+
+    // The decision to relay count txs, of links from the first.
+    static decision decide(size_t first, size_t count)
+    {
+        chases::relay::items txs(count);
+        for (auto& tx: txs)
+            tx = { possible_narrow_cast<node::transaction_t>(first++), 0 };
+
+        return to_shared(std::move(txs));
+    }
+
+    // Announce both decisions in one strand turn, to the peer once connected.
+    void announce(const decision& first, const decision& second)
+    {
+        std::promise<code> subscribed{};
+        const auto session = std::make_shared<node::session_inbound>(node_, 0u);
+        node_.subscribe_connect([=](const code& ec,
+            const network::channel::ptr& channel) NOEXCEPT
+        {
+            if (ec)
+                return false;
+
+            network::io::post(channel->strand(), [=]() NOEXCEPT
+            {
+                const auto out = channel->attach<announce_accessor>(session);
+                out->start();
+                out->do_announce(first);
+                out->do_announce(second);
+            });
+
+            return false;
+        }, [&](const code& ec, object_key) NOEXCEPT
+        {
+            subscribed.set_value(ec);
+        });
+
+        BC_REQUIRE(!subscribed.get_future().get());
+    }
+};
+
 BC_AUTO_TEST_SUITE(protocol_transaction_tests)
 
 // protocol_transaction_in
@@ -752,6 +832,33 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__relay_event__child_pays_for_paren
     BC_REQUIRE_EQUAL(message->items.size(), two);
     BC_REQUIRE(message->items.front().hash == low->hash(false));
     BC_REQUIRE(message->items.back().hash == high->hash(false));
+}
+
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__do_announce__above_maximum_inventory__decision_not_split, announce_setup_fixture)
+{
+    constexpr auto queued = sub1(peer::max_inventory);
+    announce(decide(0, queued), decide(queued, two));
+    const auto connected = handshake();
+    const auto first = peer::inventory::deserialize(peer::level::maximum_protocol, receive(peer::inventory::command));
+    const auto second = peer::inventory::deserialize(peer::level::maximum_protocol, receive(peer::inventory::command));
+    BC_REQUIRE(connected);
+    BC_REQUIRE(first);
+    BC_REQUIRE(second);
+    BC_REQUIRE_EQUAL(first->items.size(), queued);
+    BC_REQUIRE_EQUAL(second->items.size(), two);
+    BC_REQUIRE(second->items.front().hash == announce_accessor::to_hash(queued));
+    BC_REQUIRE(second->items.back().hash == announce_accessor::to_hash(add1(queued)));
+}
+
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__do_announce__maximum_inventory__one_inventory, announce_setup_fixture)
+{
+    constexpr auto queued = peer::max_inventory - two;
+    announce(decide(0, queued), decide(queued, two));
+    const auto connected = handshake();
+    const auto message = peer::inventory::deserialize(peer::level::maximum_protocol, receive(peer::inventory::command));
+    BC_REQUIRE(connected);
+    BC_REQUIRE(message);
+    BC_REQUIRE_EQUAL(message->items.size(), peer::max_inventory);
 }
 
 BC_FIXTURE_TEST_CASE(protocol_transaction_out__stale_event__became_current__fee_filter, chaser_transaction_relay_setup_fixture)
