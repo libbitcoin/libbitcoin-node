@@ -696,6 +696,15 @@ BC_AUTO_TEST_CASE(chaser_template__get_template__first__sequence_one)
     BC_REQUIRE_EQUAL(node_.template_generation(), 1u);
 }
 
+BC_AUTO_TEST_CASE(chaser_template__get_template__first__time_held)
+{
+    const auto before = network::unix_time();
+    const auto timestamp = held()->timestamp;
+    const auto after = network::unix_time();
+    BC_REQUIRE_GE(timestamp, before);
+    BC_REQUIRE_LE(timestamp, after);
+}
+
 BC_AUTO_TEST_CASE(chaser_template__get_template__pool_unchanged__same_template)
 {
     const auto first = held();

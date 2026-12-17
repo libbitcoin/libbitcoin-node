@@ -42,6 +42,9 @@ struct block_template
     /// Count of templates held to this one.
     uint64_t sequence;
 
+    /// Time at which the template was held.
+    uint32_t timestamp;
+
     /// Sum of the fees of the txs.
     uint64_t fees;
 
