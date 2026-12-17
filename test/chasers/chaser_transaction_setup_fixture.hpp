@@ -452,7 +452,7 @@ struct chaser_transaction_setup_fixture
         return count;
     }
 
-    // Relay events of fixture subscription, zero word marker completes wait.
+    // Relay events of fixture subscription, empty marker completes wait.
     struct relays
     {
         std::mutex mutex{};
@@ -476,7 +476,7 @@ struct chaser_transaction_setup_fixture
 
             const auto& relay = to_payload<chase::relay>(value);
             std::unique_lock lock{ out->mutex };
-            if (is_nonzero(relay.slots))
+            if (!relay.txs->empty())
             {
                 out->events.push_back(relay);
                 return true;
@@ -508,7 +508,8 @@ struct chaser_transaction_setup_fixture
             relays_->marked = marked;
         }
 
-        node_.notify(node::error::success, chases::relay{ 0, 0 });
+        const auto marker = to_shared<chases::relay::items>();
+        node_.notify(node::error::success, chases::relay{ marker });
         arrived.wait();
         std::unique_lock lock{ relays_->mutex };
         return relays_->events.size();
@@ -523,8 +524,8 @@ struct chaser_transaction_setup_fixture
         std::unique_lock lock{ relays_->mutex };
         for (auto at = from; at < to; ++at)
         {
-            const auto& event = relays_->events.at(at);
-            out.emplace_back(query_.get_tx_key(event.link), event.slots);
+            for (const auto& tx: *relays_->events.at(at).txs)
+                out.emplace_back(query_.get_tx_key(tx.link), tx.slots);
         }
 
         return out;
