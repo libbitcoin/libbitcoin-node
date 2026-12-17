@@ -264,16 +264,15 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__start__pool_top_popped__pruned_tx_not_p
 {
     const auto& txs = *reorganized_block().transactions_ptr();
     const auto stored = query_.to_tx(txs.at(1)->hash(false));
-    BC_REQUIRE(query_.is_pruned_tx(stored));
+    const auto spender = query_.to_tx(unapplied_spender()->hash(false));
 
     // The submission is posted behind the start.
     BC_REQUIRE_EQUAL(submit(package({})).first, node::error::empty_package);
     BC_REQUIRE(!node_.suspended());
+    BC_REQUIRE(query_.is_pruned_tx(stored));
     BC_REQUIRE(!query_.is_pooled(stored));
-
-    const auto spender = query_.to_tx(unapplied_spender()->hash(false));
     BC_REQUIRE(query_.is_pooled(spender));
-    BC_REQUIRE(query_.get_tx_state(spender) != database::tx_state::confirmable);
+    BC_REQUIRE(query_.get_tx_state(spender) == database::tx_state::unconfirmable);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__start__pool_top_popped__pruned_tx_descendants_not_pooled, chaser_transaction_unapplied_mixed_setup_fixture)

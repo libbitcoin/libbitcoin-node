@@ -487,16 +487,16 @@ bool chaser_transaction::repool(header_t link) NOEXCEPT
         }
 
         const auto tx = query.get_transaction(fk, true);
+        if (tx && std::ranges::any_of(*tx->inputs_ptr(), spends_excluded))
+        {
+            excluded.insert(tx->get_hash(false));
+            continue;
+        }
+
         if (!tx || !query.populate_with_metadata(*tx))
         {
             fault(error::transaction7);
             return false;
-        }
-
-        if (std::ranges::any_of(*tx->inputs_ptr(), spends_excluded))
-        {
-            excluded.insert(tx->get_hash(false));
-            continue;
         }
 
         // Block txs are already silent indexed.
