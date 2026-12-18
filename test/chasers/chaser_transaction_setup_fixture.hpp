@@ -380,6 +380,92 @@ inline bool stored_unapplied_relative(node::query& query) NOEXCEPT
         query.set_pool_top(top) && query.pop_confirmed();
 }
 
+// The reorganized block archived pruned.
+inline bool stored_pruned_reorganized(node::query& query) NOEXCEPT
+{
+    const auto& block = reorganized_block();
+    const database::context context{ deployed, 1, 0 };
+    return query.set(parent()) &&
+        query.set(block.header(), context, {}, false) &&
+        query.set(block, true, true, true);
+}
+
+// As stored_unapplied_relative, block 1 archived pruned.
+inline bool stored_unapplied_pruned(node::query& query) NOEXCEPT
+{
+    database::tx_link link{};
+    const database::context context{ deployed, 1, 0 };
+    if (!stored_pruned_reorganized(query) ||
+        query.set_code(link, *unapplied_spender()))
+        return false;
+
+    query.set_pooling();
+    const auto top = query.to_header(reorganized_block().hash());
+    return query.push_confirmed(top, true) &&
+        query.pool.set_pooled(link, *unapplied_spender(), context, 0) &&
+        query.set_pool_top(top) && query.pop_confirmed();
+}
+
+// The header of a sibling of the reorganized block.
+inline const chain::header& mixed_header() NOEXCEPT
+{
+    const auto& header1 = reorganized_block().header();
+    static const chain::header instance
+    {
+        1u, header1.previous_block_hash(), null_hash, header1.timestamp(),
+        header1.bits(), 1u
+    };
+
+    return instance;
+}
+
+// A spend of the pruned tx of the mixed block.
+inline chain::transaction::cptr mixed_child() NOEXCEPT
+{
+    const auto& txs = *reorganized_block().transactions_ptr();
+    return spend(txs.at(1)->hash(false), parent_value - 1'000);
+}
+
+// A spend of the child of the pruned tx of the mixed block.
+inline chain::transaction::cptr mixed_grandchild() NOEXCEPT
+{
+    return spend(mixed_child()->hash(false), parent_value - 2'000);
+}
+
+// A tx of the mixed block unrelated to its pruned tx.
+inline chain::transaction::cptr mixed_unrelated() NOEXCEPT
+{
+    return spend(funding().hash(false), parent_value - 3'000);
+}
+
+// Block 1 of a coinbase, a pruned tx, and unpruned txs, the pool top when
+// popped.
+inline bool stored_unapplied_mixed(node::query& query) NOEXCEPT
+{
+    const database::context context{ deployed, 1, 0 };
+    database::tx_link child{}, grandchild{}, unrelated{};
+    if (!stored_pruned_reorganized(query) || !query.set(funding()) ||
+        query.set_code(child, *mixed_child()) ||
+        query.set_code(grandchild, *mixed_grandchild()) ||
+        query.set_code(unrelated, *mixed_unrelated()) ||
+        !query.set(mixed_header(), context, {}, false))
+        return false;
+
+    auto links = query.to_transactions(query.to_header(
+        reorganized_block().hash()));
+    links.push_back(child);
+    links.push_back(grandchild);
+    links.push_back(unrelated);
+
+    const auto top = query.to_header(mixed_header().hash());
+    if (query.set_code(top, links, true))
+        return false;
+
+    query.set_pooling();
+    return query.push_confirmed(top, true) && query.set_pool_top(top) &&
+        query.pop_confirmed();
+}
+
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
 // A session to observe wire broadcasts.
@@ -1522,6 +1608,32 @@ struct chaser_transaction_unapplied_relative_setup_fixture
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
         }, stored_unapplied_relative)
+    {
+    }
+};
+
+struct chaser_transaction_unapplied_pruned_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_unapplied_pruned_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+        }, stored_unapplied_pruned)
+    {
+    }
+};
+
+struct chaser_transaction_unapplied_mixed_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_unapplied_mixed_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+        }, stored_unapplied_mixed)
     {
     }
 };
