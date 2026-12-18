@@ -168,7 +168,8 @@ bool chaser_storage::have_capacity() const NOEXCEPT
 {
     uint64_t have{};
     const auto require = archive().get_space();
-    const auto success = (file::space(have, store_) && have >= require);
+    const auto success = file::space(have, store_) &&
+        have >= possible_wide_cast<uint64_t>(require);
     LOGF("Require [" << require << "] bytes and [" << have << "] are free.");
 
     return success;
