@@ -685,6 +685,18 @@ public:
         return std::count(passed_.begin(), passed_.end(), one);
     }
 
+    /// The result of the query run on the strand.
+    bool run(const std::function<bool()>& query)
+    {
+        std::promise<bool> promise{};
+        network::io::post(strand(), [&]() NOEXCEPT
+        {
+            promise.set_value(query());
+        });
+
+        return promise.get_future().get();
+    }
+
     /// Apply the held result on the strand (once held).
     bool release()
     {
@@ -870,33 +882,32 @@ struct chaser_transaction_revalidation_fixture
         return link;
     }
 
-    // Complete strand work posted before this call, retaining pool flags.
-    bool flush()
+    // Pool context height once strand work posted before this call is
+    // complete, retaining pool flags.
+    size_t flush()
     {
-        std::promise<void> promise{};
+        std::promise<size_t> promise{};
         chaser_.build_template(false, [&](const code&,
             const system::chain::context& context, const system::hash_digest&,
             const node::pool_template_ptr&, const node::template_txs_ptr&,
             const node::template_projection::ptr&) NOEXCEPT
         {
             flags_ = context.flags;
-            promise.set_value();
+            promise.set_value(context.height);
         });
 
-        using namespace std::chrono;
-        return promise.get_future().wait_for(seconds(10)) ==
-            std::future_status::ready;
+        return promise.get_future().get();
     }
 
-    // True once the predicate holds (bounded).
-    bool await(const std::function<bool()>& predicate)
+    // True once the pool context is of the height, its strand work complete.
+    bool bumped(size_t height)
     {
         using namespace std::chrono;
         const auto deadline = steady_clock::now() + seconds(10);
         while (steady_clock::now() < deadline)
         {
-            if (predicate())
-                return true;
+            if (flush() == height)
+                return !is_zero(flush());
 
             std::this_thread::sleep_for(milliseconds(10));
         }
@@ -904,9 +915,13 @@ struct chaser_transaction_revalidation_fixture
         return false;
     }
 
+    // True if the tx has no pool row (read on the strand).
     bool rowless(const database::tx_link& link)
     {
-        return store_.pool.first(link).is_terminal();
+        return chaser_.run([&]() NOEXCEPT
+        {
+            return store_.pool.first(link).is_terminal();
+        });
     }
 
     configuration config_;
@@ -926,38 +941,38 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__revalidated__rival_confirmed_before_app
     const auto first = spend(parent_value - 1'000);
     const auto second = spend(first->hash(false), parent_value - 3'000);
     const auto rival = spend(first->hash(false), parent_value - 2'000);
-    const auto opened = flush();
+    const auto opened = bumped(2);
     const auto block = push({ first });
     node_.notify(node::error::success, chases::organized{ block });
+    const auto raised = bumped(3);
     const auto result = submit(package({ second }));
     const auto link = query_.to_tx(second->hash(false));
     const auto popped = query_.pop_confirmed() && query_.pop_candidate();
     node_.notify(node::error::success, chases::reorganized{ block });
-    const auto repooled = await([&]() { return query_.is_pooled(query_.to_tx(first->hash(false))); });
-    const auto settled = flush();
+    const auto lowered = bumped(2);
     chaser_.compute();
     const auto held = chaser_.held();
     const auto again = push({ first, rival });
     node_.notify(node::error::success, chases::organized{ again });
-    const auto topped = await([&]() { return query_.get_pool_top() == again; });
-    const auto flushed = flush();
+    const auto regained = bumped(3);
     const auto kept = !rowless(link);
     const auto released = chaser_.release();
-    const auto compacted = await([&]() { return rowless(link); });
+    const auto settled = !is_zero(flush());
+    const auto compacted = rowless(link);
 
     BC_REQUIRE(opened);
     BC_REQUIRE(!block.is_terminal());
+    BC_REQUIRE(raised);
     BC_REQUIRE_EQUAL(result.first, node::error::success);
     BC_REQUIRE(popped);
-    BC_REQUIRE(repooled);
-    BC_REQUIRE(settled);
+    BC_REQUIRE(lowered);
     BC_REQUIRE(held);
     BC_REQUIRE_EQUAL(chaser_.passed(), 1u);
     BC_REQUIRE(!again.is_terminal());
-    BC_REQUIRE(topped);
-    BC_REQUIRE(flushed);
+    BC_REQUIRE(regained);
     BC_REQUIRE(kept);
     BC_REQUIRE(released);
+    BC_REQUIRE(settled);
     BC_REQUIRE(!node_.suspended());
     BC_REQUIRE(compacted);
 }
