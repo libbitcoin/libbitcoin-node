@@ -139,7 +139,7 @@ code chaser_validate::do_process_batch(bool bank, bool startup) NOEXCEPT
         fire(events::ecdsa_secs, duration);
         if (!startup)
         {
-            LOGN(log_rate("Verify ecdsa.....", ecdsa, duration, used_gpu));
+            LOGN(log_rate("Verify ecdsa.....", ecdsa, elapsed, used_gpu));
         }
 
         if (!mark_invalids(prevalids, fails, startup))
@@ -164,7 +164,7 @@ code chaser_validate::do_process_batch(bool bank, bool startup) NOEXCEPT
         fire(events::schnorr_secs, duration);
         if (!startup)
         {
-            LOGN(log_rate("Verify schnorr...", schnorr, duration, used_gpu));
+            LOGN(log_rate("Verify schnorr...", schnorr, elapsed, used_gpu));
         }
 
         if (!mark_invalids(prevalids, fails, startup))
@@ -304,11 +304,14 @@ bool chaser_validate::is_silent_empty() const NOEXCEPT
 }
 
 std::string chaser_validate::log_rate(const std::string& name,
-    size_t signatures, size_t milliseconds, bool gpu) const NOEXCEPT
+    size_t signatures, const network::logger::time::duration& elapsed,
+    bool gpu) const NOEXCEPT
 {
-    const auto rate = (signatures * 1000u) / greater(milliseconds, one);
+    const auto count = duration_cast<milliseconds>(elapsed).count();
+    const auto span = limit<size_t>(count);
+    const auto rate = (signatures * 1000u) / greater(span, one);
     return std::format("{} ({} / {} ms) = {} sps on {}", name, signatures,
-        milliseconds, rate, gpu ? "gpu" : "cpu");
+        span, rate, gpu ? "gpu" : "cpu");
 }
 
 // Silent batch.
@@ -408,7 +411,7 @@ code chaser_validate::do_process_silent_batch(bool bank) NOEXCEPT
         const auto count = duration_cast<seconds>(elapsed).count();
         const auto duration = limit<size_t>(count);
         fire(events::silent_secs, duration);
-        LOGN(log_rate("Compute silent...", rows, duration, used_gpu));
+        LOGN(log_rate("Compute silent...", rows, elapsed, used_gpu));
     }
 
     // Purge presilents before silents.
