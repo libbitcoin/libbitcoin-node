@@ -527,6 +527,19 @@ struct chaser_header_fork_setup_fixture
     }
 };
 
+struct chaser_header_branch_fork_setup_fixture
+  : chaser_header_setup_fixture
+{
+    chaser_header_branch_fork_setup_fixture()
+      : chaser_header_setup_fixture([](configuration& config)
+        {
+            config.bitcoin.forks.bip90 = true;
+            config.bitcoin.bip90_bip34_height = 2;
+        })
+    {
+    }
+};
+
 BC_AUTO_TEST_SUITE(chaser_header_tests)
 
 // validate
@@ -847,6 +860,28 @@ BC_FIXTURE_TEST_CASE(chaser_header__organize_proven__fork_activation__candidate,
     BC_REQUIRE_EQUAL(result.first, error::success);
     BC_REQUIRE_EQUAL(result.second, 1u);
     BC_REQUIRE(candidate(1, a1->hash()));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_proven__reorganization_activating_below_top__activation_of_branch, chaser_header_branch_fork_setup_fixture)
+{
+    const auto version = config_.bitcoin.bip34_version;
+    const auto a1 = make(genesis_hash(), 1, add1(genesis_time), version);
+    const auto a2 = make(a1->hash(), 2, add1(genesis_time), version);
+    const auto b2 = make(a1->hash(), 3, add1(genesis_time), version);
+    const auto b3 = make(b2->hash(), 4, add1(genesis_time), version);
+    BC_REQUIRE_EQUAL(organize(a1, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(a2, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(b2, false).first, error::success);
+    BC_REQUIRE_EQUAL(organize(b3, false).first, error::success);
+    BC_REQUIRE(candidate(2, b2->hash()));
+    BC_REQUIRE(candidate(3, b3->hash()));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(a1->hash()), false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(b2->hash()), false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(b3->hash()), false));
+
+    size_t activation{};
+    BC_REQUIRE(query_.get_activation(activation, system::chain::flags::bip34_rule));
+    BC_REQUIRE_EQUAL(activation, 2u);
 }
 
 // organize (store faults)
