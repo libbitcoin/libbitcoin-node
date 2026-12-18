@@ -183,8 +183,10 @@ private:
         const system::chain::header& header) const NOEXCEPT;
 
     // Activations.
-    bool set_activations(const chain_state& from, const chain_state& to,
+    bool set_activation(const chain_state& from, const chain_state& to,
         const database::header_link& link) NOEXCEPT;
+    bool set_activations(const chain_state& top, size_t branch_point,
+        size_t height) NOEXCEPT;
 
     // Logging.
     void log_state_change(const chain_state& from,

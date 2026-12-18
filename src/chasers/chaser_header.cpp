@@ -638,7 +638,15 @@ void chaser_header::organized(const header& header, const chain_state& parent,
 
     // Logs from candidate block parent to the candidate (forward sequential).
     log_state_change(parent, *state);
-    if (!set_activations(parent, *state, link))
+
+    // A header on the top is activated from the states in hand, a branch from
+    // the stored contexts of its candidates.
+    const auto top = state_->height();
+    const auto extended = branch_point == top && height == add1(top);
+    const auto activated = extended ? set_activation(parent, *state, link) :
+        set_activations(*state_, branch_point, height);
+
+    if (!activated)
     {
         handler(fault(error::organize16), height);
         return;
@@ -779,6 +787,7 @@ void chaser_header::do_disorganize(header_t link) NOEXCEPT
 
     // Candidate fork link used to ensure consistency with confirmed chain.
     const auto fork = query.to_candidate(fork_point);
+    const auto branch_point = fork_point;
 
     for (const auto& confirmed: query.get_confirmed_fork(fork))
     {
@@ -802,7 +811,7 @@ void chaser_header::do_disorganize(header_t link) NOEXCEPT
 
     // Logs from previous top candidate to previous fork point (jumps back).
     log_state_change(*state_, *state);
-    if (!set_activations(*state_, *state, query.to_candidate(fork_point)))
+    if (!set_activations(*state_, branch_point, fork_point))
     {
         fault(error::organize17);
         return;
@@ -1216,7 +1225,7 @@ bool chaser_header::get_branch_work(uint256_t& work, hashes& tree_branch,
 // Activations
 // ----------------------------------------------------------------------------
 
-bool chaser_header::set_activations(const chain_state& from,
+bool chaser_header::set_activation(const chain_state& from,
     const chain_state& to, const header_link& link) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -1225,6 +1234,39 @@ bool chaser_header::set_activations(const chain_state& from,
     const auto activated = bit_and(to.flags(), bit_not(from.flags()));
     return query.clear_activation(deactivated)
         && query.set_activation(activated, link);
+}
+
+// Activations above the branch point are cleared, and those of each candidate
+// above it are set, so that each is at the first candidate of its flag.
+bool chaser_header::set_activations(const chain_state& top,
+    size_t branch_point, size_t height) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    auto& query = archive();
+    database::context ctx{};
+    if (!query.get_context(ctx, query.to_candidate(branch_point)))
+        return false;
+
+    auto flags = ctx.flags;
+    if (!query.clear_activation(bit_and(top.flags(), bit_not(flags))))
+        return false;
+
+    while (branch_point < height)
+    {
+        const auto link = query.to_candidate(++branch_point);
+        if (!query.get_context(ctx, link))
+            return false;
+
+        const auto deactivated = bit_and(flags, bit_not(ctx.flags));
+        const auto activated = bit_and(ctx.flags, bit_not(flags));
+        if (!query.clear_activation(deactivated) ||
+            !query.set_activation(activated, link))
+            return false;
+
+        flags = ctx.flags;
+    }
+
+    return true;
 }
 
 // Logging
