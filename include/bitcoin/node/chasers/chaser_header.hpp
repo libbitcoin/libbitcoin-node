@@ -60,8 +60,7 @@ public:
     virtual void organize_compact(const system::chain::header::cptr& header,
         organize_handler&& handler) NOEXCEPT;
 
-    /// Organize a submitted header and archive its block, prioritized (a tie
-    /// wins), milestone set if valid by construction.
+    /// Organize submitted header and archive its block, prioritized (tie wins).
     void organize_submitted(const system::chain::header::cptr& header,
         const system::chain::view::block::cptr& block, bool milestone,
         organize_handler&& handler) NOEXCEPT override;
@@ -73,8 +72,7 @@ public:
     /// Work a proven header branch must reach (candidate or configured).
     virtual void get_minimum_work(work_handler&& handler) NOEXCEPT;
 
-    /// Cached chain state of a branch parent (null if not cached), and the
-    /// work a proven header branch must reach.
+    /// Chain state of branch parent (or null), and work required.
     virtual void get_branch_state(const system::hash_digest& previous,
         branch_handler&& handler) NOEXCEPT;
 
