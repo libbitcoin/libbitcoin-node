@@ -644,7 +644,7 @@ code chaser_transaction::admit(database::tx_link& link,
 
         report(pool_scan::admission, start);
         if (!admitted)
-            return fault(error::transaction2);
+            return fault(error::transaction15);
 
         // Spender pooled again keeps its context, and may now pass if failed.
         if (is_nonzero(repooled))
@@ -653,12 +653,12 @@ code chaser_transaction::admit(database::tx_link& link,
             context_.due = true;
             context_.unvalidated = true;
             if (!sweep())
-                return fault(error::transaction11);
+                return fault(error::transaction28);
         }
     }
 
     if (!archived && query.silent_enabled() && !query.set_silent(link, tx))
-        return fault(error::transaction6);
+        return fault(error::transaction17);
 
     fire(events::tx_archived, to_rate(tx));
     ++generation_;

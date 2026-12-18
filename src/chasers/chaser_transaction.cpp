@@ -88,7 +88,7 @@ void chaser_transaction::do_start() NOEXCEPT
     const auto top = query.to_top_confirmed();
     if (query.get_pool_top() != top && !query.set_pool_top(top))
     {
-        fault(error::transaction10);
+        fault(error::transaction19);
         return;
     }
 
@@ -188,7 +188,7 @@ void chaser_transaction::do_organized(header_t link) NOEXCEPT
         report(pool_scan::block_in, start);
         if (!applied)
         {
-            fault(error::transaction10);
+            fault(error::transaction20);
             return;
         }
 
@@ -235,7 +235,7 @@ void chaser_transaction::do_reorganized(header_t link) NOEXCEPT
         report(pool_scan::block_out, start);
         if (!applied)
         {
-            fault(error::transaction10);
+            fault(error::transaction21);
             return;
         }
     }
@@ -247,7 +247,7 @@ void chaser_transaction::do_reorganized(header_t link) NOEXCEPT
 
     set_held(link);
     if (!sweep())
-        fault(error::transaction11);
+        fault(error::transaction22);
 }
 
 // utility

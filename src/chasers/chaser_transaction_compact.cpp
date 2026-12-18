@@ -155,7 +155,7 @@ void chaser_transaction::do_submit_compact(const transactions_cptr& txs,
 
     if (pooling_ && !sweep())
     {
-        handler(fault(error::transaction11), {});
+        handler(fault(error::transaction23), {});
         return;
     }
 
@@ -252,11 +252,11 @@ code chaser_transaction::fill(database::tx_link& out,
     if (!pooled && !coinbase)
     {
         if (guarded && reusable(ctx) && !set_pooled(out, tx, ctx))
-            return fault(error::transaction2);
+            return fault(error::transaction12);
 
         if (ctx.height >= query.silent_start_height() &&
             ctx.is_enabled(flags::bip341_rule) && !query.set_silent(out, tx))
-            return fault(error::transaction6);
+            return fault(error::transaction16);
     }
 
     if (!coinbase)

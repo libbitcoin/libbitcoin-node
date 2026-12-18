@@ -88,7 +88,7 @@ void chaser_transaction::do_bump() NOEXCEPT
 
         if (!sweep())
         {
-            fault(error::transaction11);
+            fault(error::transaction24);
             return;
         }
 
@@ -234,7 +234,7 @@ void chaser_transaction::do_compact() NOEXCEPT
     context_.due = true;
     fire(events::pool_rows, query.pool_records());
     if (!sweep())
-        fault(error::transaction11);
+        fault(error::transaction25);
 }
 
 // Arrivals are held newest first, to the widest window that reads them.
@@ -365,7 +365,7 @@ void chaser_transaction::do_revalidated(const tx_links_cptr& links,
         context_.unvalidated = true;
         context_.due = true;
         if (!sweep())
-            fault(error::transaction11);
+            fault(error::transaction26);
 
         return;
     }
@@ -386,7 +386,7 @@ void chaser_transaction::do_revalidated(const tx_links_cptr& links,
     const auto revalidated = database::context::from(ctx);
     if (!archive().pool.set_pooled_contexts(valid, counts, revalidated))
     {
-        fault(error::transaction2);
+        fault(error::transaction13);
         return;
     }
 
@@ -397,7 +397,7 @@ void chaser_transaction::do_revalidated(const tx_links_cptr& links,
 
     context_.due = true;
     if (!sweep())
-        fault(error::transaction11);
+        fault(error::transaction27);
 }
 
 void chaser_transaction::start_scan(bool remap) NOEXCEPT
@@ -478,14 +478,14 @@ bool chaser_transaction::repool(header_t link) NOEXCEPT
         const auto tx = query.get_transaction(fk, true);
         if (!tx || !query.populate_with_metadata(*tx))
         {
-            fault(error::transaction7);
+            fault(error::transaction18);
             return false;
         }
 
         // Block txs are already silent indexed.
         if (!set_pooled(fk, *tx, ctx))
         {
-            fault(error::transaction2);
+            fault(error::transaction14);
             return false;
         }
 

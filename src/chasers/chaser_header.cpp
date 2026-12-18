@@ -420,7 +420,7 @@ void chaser_header::do_organize_archived(const code& ec,
     header_states store_branch{};
     if (!get_branch_work(work, tree_branch, store_branch, header))
     {
-        handler(fault(error::organize2), height);
+        handler(fault(error::organize18), height);
         return;
     }
 
@@ -429,7 +429,7 @@ void chaser_header::do_organize_archived(const code& ec,
     const auto branch_point = height - add1(branch_size);
     if (!query.get_strong_branch(strong, work, branch_point, true))
     {
-        handler(fault(error::organize3), height);
+        handler(fault(error::organize19), height);
         return;
     }
 
@@ -888,7 +888,7 @@ code chaser_header::push_header(header_link& link, const header& header,
         compact))
         return ec;
 
-    return set_organized(link, ctx.height) ? error::success : error::organize14;
+    return set_organized(link, ctx.height) ? error::success : error::organize20;
 }
 
 code chaser_header::archive_header(header_link& link, const header& header,
@@ -932,14 +932,14 @@ code chaser_header::push_header(const hash_digest& key) NOEXCEPT
 {
     const auto handle = tree_.extract(key);
     if (!handle)
-        return error::organize15;
+        return error::organize22;
 
     const auto& header_ptr = handle.mapped();
     const auto& state = header_ptr->get_state();
     auto link = archive().to_header(key);
     if (!link.is_terminal())
         return set_organized(link, state->height()) ? error::success :
-            error::organize14;
+            error::organize21;
 
     return push_header(link, *header_ptr, state->context(),
         state->cumulative_work(), false, false);

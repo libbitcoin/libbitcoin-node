@@ -177,7 +177,7 @@ void chaser_validate::restore_block(const header_link& link, bool bypass,
     code ec{};
     size_t height{};
     if (!archive().get_height(height, link))
-        ec = error::validate3;
+        ec = error::validate15;
     else if (cache)
         ec = restore_prevouts(link);
 
@@ -213,7 +213,7 @@ code chaser_validate::validate_view(const header_link& link, bool filter,
     chain::view::block block{ std::move(wire), witness };
 
     if (!block.is_valid())
-        return error::validate2;
+        return error::validate14;
 
     data_chunk prevouts{};
     std::vector<bool> selected{};
@@ -274,9 +274,9 @@ code chaser_validate::complete_pooled(const header_link& link) NOEXCEPT
 
     // Pooled txs are scanned, and valid must be set after set_filter_body.
     if (!query.set_block_scanned(link))
-        return error::validate9;
+        return error::validate18;
 
-    return query.set_block_valid(link) ? error::success : error::validate10;
+    return query.set_block_valid(link) ? error::success : error::validate20;
 }
 
 code chaser_validate::validate(bool& batched, bool& capturing,
@@ -306,18 +306,18 @@ code chaser_validate::validate(bool& batched, bool& capturing,
     const auto state = query.get_block_state(link);
     if (!ec && !database::is_confirmable(state) &&
         !query.set_prevouts(link, spends, conflicts))
-        ec = error::validate7;
+        ec = error::validate16;
 
     if (!ec && !database::is_filtered(state) &&
         !query.set_filter_body(link, block))
-        ec = error::validate8;
+        ec = error::validate17;
 
     // Banked records are set when the bank drains.
     if (!ec && !database::is_scanned(state) &&
         query.is_silent(link, ctx.height) &&
         (is_silent_capturing(link) ? !commit_silent_batch(link, block) :
             !query.set_silent(link, block)))
-        ec = error::validate9;
+        ec = error::validate19;
 
     // Commit (or discard) captured signatures, marking block prevalid
     // contingent on batch verification. Commit epoch is mutually exclusive
@@ -336,7 +336,7 @@ code chaser_validate::validate(bool& batched, bool& capturing,
     // Defer block state change when batched.
     // Valid and prevalid must be set after set_prevouts and set_filter_body.
     if (!batched && !query.set_block_valid(link))
-        return error::validate10;
+        return error::validate21;
 
     return error::success;
 }
