@@ -87,6 +87,10 @@ public:
     /// Work a proven header branch must reach (candidate or configured).
     virtual void get_minimum_work(work_handler&& handler) NOEXCEPT;
 
+    /// Cached chain state of a branch parent, and minimum work.
+    virtual void get_branch_state(const system::hash_digest& previous,
+        branch_handler&& handler) NOEXCEPT;
+
     /// Manage download queue.
     virtual void get_hashes(map_handler&& handler) NOEXCEPT;
     virtual void put_hashes(const map_ptr& map,

@@ -361,6 +361,25 @@ struct chaser_header_setup_fixture
         BC_REQUIRE(future.wait_for(await_limit) == std::future_status::ready);
     }
 
+    /// Get the cached state of a branch parent.
+    system::chain::chain_state::cptr branch_state(
+        const system::hash_digest& previous)
+    {
+        using state_ptr = system::chain::chain_state::cptr;
+        const auto promise = std::make_shared<std::promise<state_ptr>>();
+        auto future = promise->get_future();
+        const auto handler = [promise](const code&, const state_ptr& state,
+            const uint256_t&) NOEXCEPT
+        {
+            promise->set_value(state);
+        };
+
+        header_.get_branch_state(previous, handler);
+
+        BC_REQUIRE(future.wait_for(await_limit) == std::future_status::ready);
+        return future.get();
+    }
+
     /// Notify the event and wait (bounded) for one more of the awaited event.
     bool notify(const event_value& event, chase awaited)
     {
@@ -1255,6 +1274,39 @@ BC_FIXTURE_TEST_CASE(chaser_header__prioritize__cached_with_child__unchanged, ch
     BC_REQUIRE_EQUAL(result.second, 0u);
     BC_REQUIRE(candidate(1, a1->hash()));
     BC_REQUIRE(candidate(2, a2->hash()));
+}
+
+// get_branch_state
+// ----------------------------------------------------------------------------
+
+BC_FIXTURE_TEST_CASE(chaser_header__get_branch_state__top__top_state, chaser_header_setup_fixture)
+{
+    const auto state = branch_state(genesis_hash());
+    BC_REQUIRE(state);
+    BC_REQUIRE_EQUAL(state->hash(), genesis_hash());
+    BC_REQUIRE_EQUAL(state->height(), 0u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__get_branch_state__advanced_top__top_state, chaser_header_setup_fixture)
+{
+    const auto header = block1();
+    BC_REQUIRE_EQUAL(organize(header).first, error::success);
+
+    const auto state = branch_state(header->hash());
+    BC_REQUIRE(state);
+    BC_REQUIRE_EQUAL(state->hash(), header->hash());
+    BC_REQUIRE_EQUAL(state->height(), 1u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__get_branch_state__stored_below_top__null, chaser_header_setup_fixture)
+{
+    BC_REQUIRE_EQUAL(organize(block1()).first, error::success);
+    BC_REQUIRE(!branch_state(genesis_hash()));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__get_branch_state__unknown__null, chaser_header_setup_fixture)
+{
+    BC_REQUIRE(!branch_state(system::one_hash));
 }
 
 // disorganize

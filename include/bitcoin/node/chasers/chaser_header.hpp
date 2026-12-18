@@ -73,6 +73,11 @@ public:
     /// Work a proven header branch must reach (candidate or configured).
     virtual void get_minimum_work(work_handler&& handler) NOEXCEPT;
 
+    /// Cached chain state of a branch parent (null if not cached), and the
+    /// work a proven header branch must reach.
+    virtual void get_branch_state(const system::hash_digest& previous,
+        branch_handler&& handler) NOEXCEPT;
+
 protected:
     using header_link = database::header_link;
     using chain_state = system::chain::chain_state;
@@ -99,6 +104,10 @@ protected:
 
     /// Obtain the work a proven header branch must reach.
     virtual void do_get_minimum_work(const work_handler& handler) NOEXCEPT;
+
+    /// Obtain the cached state of a branch parent and the minimum work.
+    virtual void do_get_branch_state(const system::hash_digest& previous,
+        const branch_handler& handler) NOEXCEPT;
 
 private:
     using header_links = database::header_links;
@@ -167,6 +176,8 @@ private:
     size_t get_window() const NOEXCEPT;
     uint256_t get_window_work() const NOEXCEPT;
     uint256_t get_minimum_work() const NOEXCEPT;
+    chain_state::cptr get_cached_state(
+        const system::hash_digest& previous_hash) const NOEXCEPT;
     chain_state::cptr get_chain_state(
         const system::hash_digest& previous_hash) const NOEXCEPT;
     bool get_branch_work(uint256_t& branch_work,

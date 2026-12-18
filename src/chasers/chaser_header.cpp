@@ -150,6 +150,15 @@ void chaser_header::get_minimum_work(work_handler&& handler) NOEXCEPT
     POST(do_get_minimum_work, std::move(handler));
 }
 
+void chaser_header::get_branch_state(const hash_digest& previous,
+    branch_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_branch_state, previous, std::move(handler));
+}
+
 // Methods
 // ----------------------------------------------------------------------------
 
@@ -681,6 +690,13 @@ void chaser_header::do_get_minimum_work(const work_handler& handler) NOEXCEPT
     handler(error::success, get_minimum_work());
 }
 
+void chaser_header::do_get_branch_state(const hash_digest& previous,
+    const branch_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    handler(error::success, get_cached_state(previous), get_minimum_work());
+}
+
 void chaser_header::do_disorganize(header_t link) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -1126,7 +1142,7 @@ uint256_t chaser_header::get_window_work() const NOEXCEPT
     return (is_zero(window) || (work <= span)) ? uint256_t{} : work - span;
 }
 
-chaser_header::chain_state::cptr chaser_header::get_chain_state(
+chaser_header::chain_state::cptr chaser_header::get_cached_state(
     const hash_digest& previous_hash) const NOEXCEPT
 {
     if (!state_)
@@ -1140,6 +1156,18 @@ chaser_header::chain_state::cptr chaser_header::get_chain_state(
     const auto it = tree_.find(previous_hash);
     if (it != tree_.end())
         return it->second->get_state();
+
+    return {};
+}
+
+chaser_header::chain_state::cptr chaser_header::get_chain_state(
+    const hash_digest& previous_hash) const NOEXCEPT
+{
+    if (!state_)
+        return {};
+
+    if (const auto state = get_cached_state(previous_hash))
+        return state;
 
     // previous_hash may or not exist and/or be a candidate.
     return archive().get_confirmed_chain_state(settings_, previous_hash);

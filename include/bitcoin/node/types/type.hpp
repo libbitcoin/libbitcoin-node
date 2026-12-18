@@ -36,6 +36,9 @@ typedef std::function<void(const code&,
 
 /// Organization types.
 typedef std::function<void(const code&, const uint256_t&)> work_handler;
+typedef std::function<void(const code&,
+    const system::chain::chain_state::cptr&,
+    const uint256_t&)> branch_handler;
 typedef std::function<void(const code&, size_t)> organize_handler;
 typedef std::function<void(const code&, size_t)> submit_handler;
 typedef database::store<database::mmap> store;

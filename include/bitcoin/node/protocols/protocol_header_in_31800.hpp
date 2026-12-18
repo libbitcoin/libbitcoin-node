@@ -57,10 +57,18 @@ protected:
         const headers::cptr& message) NOEXCEPT;
     virtual void handle_organize(const code& ec, size_t height,
         const system::chain::header::cptr& header_ptr) NOEXCEPT;
-    virtual void handle_minimum_work(const code& ec, const uint256_t& work,
-        bool initial) NOEXCEPT;
-    virtual void do_minimum_work(const code& ec, const uint256_t& work,
-        bool initial) NOEXCEPT;
+    virtual void handle_minimum_work(const code& ec,
+        const uint256_t& work) NOEXCEPT;
+    virtual void do_minimum_work(const code& ec,
+        const uint256_t& work) NOEXCEPT;
+    virtual void handle_branch_state(const code& ec,
+        const chain_state::cptr& state, const uint256_t& work,
+        const headers::cptr& message, bool full,
+        const gate_t::ptr& gate) NOEXCEPT;
+    virtual void do_branch_state(const code& ec,
+        const chain_state::cptr& state, const uint256_t& work,
+        const headers::cptr& message, bool full,
+        const gate_t::ptr& gate) NOEXCEPT;
     virtual void complete() NOEXCEPT;
 
     /// Request headers from the top candidate, unless a branch is in progress.
@@ -71,9 +79,10 @@ protected:
 
 private:
 
-    void synchronize(const headers& message, bool full) NOEXCEPT;
+    void synchronize(const headers::cptr& message, bool full) NOEXCEPT;
+    void extend(const headers& message, bool full) NOEXCEPT;
     void collect(const headers& message, bool full) NOEXCEPT;
-    bool restart(const system::hash_digest& previous) NOEXCEPT;
+    void restart(const chain_state::cptr& parent) NOEXCEPT;
     void sample(const system::hash_digest& hash) NOEXCEPT;
     void prove() NOEXCEPT;
     void finish() NOEXCEPT;
@@ -86,7 +95,6 @@ private:
 
     // These are protected by strand.
     bool archiving_{};
-    bool synchronizing_{};
     size_t top_{};
     size_t index_{};
     size_t height_{};

@@ -103,6 +103,12 @@ void session::get_minimum_work(work_handler&& handler) NOEXCEPT
     node_.get_minimum_work(std::move(handler));
 }
 
+void session::get_branch_state(const system::hash_digest& previous,
+    branch_handler&& handler) NOEXCEPT
+{
+    node_.get_branch_state(previous, std::move(handler));
+}
+
 void session::get_hashes(map_handler&& handler) NOEXCEPT
 {
     node_.get_hashes(std::move(handler));
