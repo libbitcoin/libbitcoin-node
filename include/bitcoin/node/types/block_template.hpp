@@ -61,6 +61,18 @@ struct block_template
     database::template_txs txs;
 };
 
+/// Projection of the pool from a template, extended by its successors.
+struct template_projection
+{
+    typedef std::shared_ptr<template_projection> ptr;
+
+    /// Blocks projected, the template first, and marks that continue them.
+    system::pool::algorithm::projection_t projection;
+
+    /// Count of pool compactions as of the projection.
+    uint64_t compactions;
+};
+
 } // namespace node
 } // namespace libbitcoin
 

@@ -150,6 +150,15 @@ void chaser_header::get_minimum_work(work_handler&& handler) NOEXCEPT
     POST(do_get_minimum_work, std::move(handler));
 }
 
+void chaser_header::get_branch_state(const hash_digest& previous,
+    branch_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_get_branch_state, previous, std::move(handler));
+}
+
 // Methods
 // ----------------------------------------------------------------------------
 
@@ -420,7 +429,7 @@ void chaser_header::do_organize_archived(const code& ec,
     header_states store_branch{};
     if (!get_branch_work(work, tree_branch, store_branch, header))
     {
-        handler(fault(error::organize2), height);
+        handler(fault(error::organize18), height);
         return;
     }
 
@@ -429,7 +438,7 @@ void chaser_header::do_organize_archived(const code& ec,
     const auto branch_point = height - add1(branch_size);
     if (!query.get_strong_branch(strong, work, branch_point, true))
     {
-        handler(fault(error::organize3), height);
+        handler(fault(error::organize19), height);
         return;
     }
 
@@ -681,6 +690,13 @@ void chaser_header::do_get_minimum_work(const work_handler& handler) NOEXCEPT
     handler(error::success, get_minimum_work());
 }
 
+void chaser_header::do_get_branch_state(const hash_digest& previous,
+    const branch_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    handler(error::success, get_cached_state(previous), get_minimum_work());
+}
+
 void chaser_header::do_disorganize(header_t link) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -888,7 +904,7 @@ code chaser_header::push_header(header_link& link, const header& header,
         compact))
         return ec;
 
-    return set_organized(link, ctx.height) ? error::success : error::organize14;
+    return set_organized(link, ctx.height) ? error::success : error::organize20;
 }
 
 code chaser_header::archive_header(header_link& link, const header& header,
@@ -932,14 +948,14 @@ code chaser_header::push_header(const hash_digest& key) NOEXCEPT
 {
     const auto handle = tree_.extract(key);
     if (!handle)
-        return error::organize15;
+        return error::organize22;
 
     const auto& header_ptr = handle.mapped();
     const auto& state = header_ptr->get_state();
     auto link = archive().to_header(key);
     if (!link.is_terminal())
         return set_organized(link, state->height()) ? error::success :
-            error::organize14;
+            error::organize21;
 
     return push_header(link, *header_ptr, state->context(),
         state->cumulative_work(), false, false);
@@ -1126,7 +1142,7 @@ uint256_t chaser_header::get_window_work() const NOEXCEPT
     return (is_zero(window) || (work <= span)) ? uint256_t{} : work - span;
 }
 
-chaser_header::chain_state::cptr chaser_header::get_chain_state(
+chaser_header::chain_state::cptr chaser_header::get_cached_state(
     const hash_digest& previous_hash) const NOEXCEPT
 {
     if (!state_)
@@ -1140,6 +1156,18 @@ chaser_header::chain_state::cptr chaser_header::get_chain_state(
     const auto it = tree_.find(previous_hash);
     if (it != tree_.end())
         return it->second->get_state();
+
+    return {};
+}
+
+chaser_header::chain_state::cptr chaser_header::get_chain_state(
+    const hash_digest& previous_hash) const NOEXCEPT
+{
+    if (!state_)
+        return {};
+
+    if (const auto state = get_cached_state(previous_hash))
+        return state;
 
     // previous_hash may or not exist and/or be a candidate.
     return archive().get_confirmed_chain_state(settings_, previous_hash);

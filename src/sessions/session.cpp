@@ -103,6 +103,12 @@ void session::get_minimum_work(work_handler&& handler) NOEXCEPT
     node_.get_minimum_work(std::move(handler));
 }
 
+void session::get_branch_state(const system::hash_digest& previous,
+    branch_handler&& handler) NOEXCEPT
+{
+    node_.get_branch_state(previous, std::move(handler));
+}
+
 void session::get_hashes(map_handler&& handler) NOEXCEPT
 {
     node_.get_hashes(std::move(handler));
@@ -207,6 +213,12 @@ void session::get_template(bool detailed,
     block_template_handler&& handler) NOEXCEPT
 {
     node_.get_template(detailed, std::move(handler));
+}
+
+void session::get_successor(uint64_t sequence, size_t height,
+    successor_handler&& handler) NOEXCEPT
+{
+    node_.get_successor(sequence, height, std::move(handler));
 }
 
 void session::demand_template(bool demand) NOEXCEPT

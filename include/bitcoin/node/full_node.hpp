@@ -84,6 +84,10 @@ public:
     /// Work a proven header branch must reach (candidate or configured).
     virtual void get_minimum_work(work_handler&& handler) NOEXCEPT;
 
+    /// Cached chain state of a branch parent, and minimum work.
+    virtual void get_branch_state(const system::hash_digest& previous,
+        branch_handler&& handler) NOEXCEPT;
+
     /// Validate and archive submitted set, admitted prefix by prefix until one
     /// tx fails. Set is only validated when test, nothing archived.
     virtual void submit(const system::chain::transactions_cptr& txs,
@@ -112,6 +116,10 @@ public:
     virtual void build_template(bool detailed,
         template_handler&& handler) NOEXCEPT;
 
+    /// Build the blocks after the projection of a template, to count.
+    virtual void build_successors(const template_projection::ptr& projection,
+        size_t count, successors_handler&& handler) NOEXCEPT;
+
     /// Subscribe to pool scans (notified on the transaction strand).
     virtual void subscribe_pool(pool_notifier&& handler) NOEXCEPT;
 
@@ -121,6 +129,11 @@ public:
     /// The template held, built first if the chain or pool has moved.
     virtual void get_template(bool detailed,
         block_template_handler&& handler) NOEXCEPT;
+
+    /// Txs of the block at height above the template of sequence as the pool
+    /// drains, null if that template is not held or the pool drains first.
+    virtual void get_successor(uint64_t sequence, size_t height,
+        successor_handler&& handler) NOEXCEPT;
 
     /// Count a demand for template replacement by interval (or uncount).
     virtual void demand_template(bool demand) NOEXCEPT;

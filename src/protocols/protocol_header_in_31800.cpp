@@ -49,24 +49,24 @@ void protocol_header_in_31800::start() NOEXCEPT
         return;
 
     SUBSCRIBE_CHANNEL(headers, handle_receive_headers, _1, _2);
-    get_minimum_work(BIND(handle_minimum_work, _1, _2, true));
+    get_minimum_work(BIND(handle_minimum_work, _1, _2));
     protocol_peer::start();
 }
 
 // not stranded
 void protocol_header_in_31800::handle_minimum_work(const code& ec,
-    const uint256_t& work, bool initial) NOEXCEPT
+    const uint256_t& work) NOEXCEPT
 {
     // Chaser may be stopped before protocol.
     if (stopped() || ec == network::error::service_stopped)
         return;
 
-    POST(do_minimum_work, ec, work, initial);
+    POST(do_minimum_work, ec, work);
 }
 
 // A proven branch must reach this work, sync begins once it is first set.
 void protocol_header_in_31800::do_minimum_work(const code& ec,
-    const uint256_t& work, bool initial) NOEXCEPT
+    const uint256_t& work) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -80,10 +80,7 @@ void protocol_header_in_31800::do_minimum_work(const code& ec,
     }
 
     minimum_work_ = work;
-    if (initial)
-    {
-        SEND(create_get_headers(), handle_send, _1);
-    }
+    SEND(create_get_headers(), handle_send, _1);
 }
 
 // Inbound (headers).
@@ -114,46 +111,102 @@ bool protocol_header_in_31800::handle_receive_headers(const code& ec,
     if (archiving_)
         collect(*message, full);
     else
-        synchronize(*message, full);
+        synchronize(message, full);
 
     return true;
 }
 
-// Validate and discard each header, sampling hashes, until proven.
-void protocol_header_in_31800::synchronize(const headers& message,
+// Message that does not extend branch restarts from parent of its first
+// header, the read deferred until the parent state is obtained.
+void protocol_header_in_31800::synchronize(const headers::cptr& message,
     bool full) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    const auto& ptrs = message.header_ptrs;
+    const auto& ptrs = message->header_ptrs;
     if (ptrs.empty())
     {
         finish();
         return;
     }
 
-    // Message that does not extend branch restarts from parent of its first
-    // header. Single header with unknown parent is an announcement from a peer
-    // that is ahead, so headers are requested from top candidate. Multiple
-    // headers with unknown parent are a response from a peer that does not
-    // connect to locator, so peer is dropped.
     const auto& first = ptrs.front()->previous_block_hash();
-    if ((!synchronizing_ || first != state_->hash()) && !restart(first))
+    if (!state_ || first != state_->hash())
     {
-        const code ec{ error::orphan_header };
+        get_branch_state(first,
+            BIND(handle_branch_state, _1, _2, _3, message, full, gate()));
+        return;
+    }
+
+    extend(*message, full);
+}
+
+// not stranded
+void protocol_header_in_31800::handle_branch_state(const code& ec,
+    const chain_state::cptr& state, const uint256_t& work,
+    const headers::cptr& message, bool full, const gate_t::ptr& gate) NOEXCEPT
+{
+    // Chaser may be stopped before protocol.
+    if (stopped() || ec == network::error::service_stopped)
+        return;
+
+    POST(do_branch_state, ec, state, work, message, full, gate);
+}
+
+// Parent state not cached by the organizer is obtained from the store. Single
+// header with unknown parent is an announcement from a peer that is ahead, so
+// headers are requested from top candidate. Multiple headers with unknown
+// parent are a response from a peer that does not connect to locator, so peer
+// is dropped.
+void protocol_header_in_31800::do_branch_state(const code& ec,
+    const chain_state::cptr& state, const uint256_t& work,
+    const headers::cptr& message, bool full, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
+    minimum_work_ = work;
+    const auto& query = archive();
+    const auto& ptrs = message->header_ptrs;
+    const auto& first = ptrs.front()->previous_block_hash();
+    const auto parent = state ? state :
+        query.get_confirmed_chain_state(system_settings(), first);
+
+    if (!parent)
+    {
+        state_.reset();
+        const code orphan{ error::orphan_header };
         if (!is_one(ptrs.size()))
         {
             LOGR("Headers (" << ptrs.size() << ") from [" << opposite()
-                << "] " << ec.message());
-            stop(ec);
+                << "] " << orphan.message());
+            stop(orphan);
             return;
         }
 
         LOGP("Header [" << encode_hash(ptrs.front()->get_hash()) << "] from ["
-            << opposite() << "] " << ec.message());
+            << opposite() << "] " << orphan.message());
         SEND(create_get_headers(), handle_send, _1);
         return;
     }
 
+    restart(parent);
+    extend(*message, full);
+}
+
+// Validate and discard each header, sampling hashes, until proven.
+void protocol_header_in_31800::extend(const headers& message,
+    bool full) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    const auto& ptrs = message.header_ptrs;
     const auto& settings = system_settings();
     for (const auto& ptr: ptrs)
     {
@@ -273,32 +326,22 @@ void protocol_header_in_31800::collect(const headers& message,
     LOGP("Discarded headers from [" << opposite() << "].");
 
     archiving_ = false;
-    synchronizing_ = false;
+    state_.reset();
     buffer_.clear();
     complete();
 }
 
-// Start a branch from a stored parent (locator hit or announcement).
-bool protocol_header_in_31800::restart(const hash_digest& previous) NOEXCEPT
+// Start a branch from a stored or cached parent.
+void protocol_header_in_31800::restart(
+    const chain_state::cptr& parent) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    const auto& query = archive();
-    if (!state_ || state_->hash() != previous)
-        state_ = query.get_confirmed_chain_state(system_settings(), previous);
-
-    if (!state_)
-        return false;
-
-    synchronizing_ = true;
+    state_ = parent;
     samples_.clear();
     milestone_ = zero;
-    previous_ = previous;
-    height_ = state_->height();
+    previous_ = parent->hash();
+    height_ = parent->height();
     interval_ = max_get_headers;
-
-    // Refresh the proof threshold as the candidate advances.
-    get_minimum_work(BIND(handle_minimum_work, _1, _2, false));
-    return true;
 }
 
 // At the sample budget the interval doubles, retaining its multiples.
@@ -349,7 +392,7 @@ void protocol_header_in_31800::prove() NOEXCEPT
 void protocol_header_in_31800::finish() NOEXCEPT
 {
     BC_ASSERT(stranded());
-    if (synchronizing_ && (state_->height() > height_) &&
+    if (state_ && (state_->height() > height_) &&
         is_current_time(state_->timestamp()) &&
         (state_->cumulative_work() >= minimum_work_))
     {
@@ -358,7 +401,7 @@ void protocol_header_in_31800::finish() NOEXCEPT
     }
 
     LOGP("Completed headers from [" << opposite() << "].");
-    synchronizing_ = false;
+    state_.reset();
     complete();
 }
 
@@ -414,7 +457,7 @@ void protocol_header_in_31800::resynchronize() NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    if (!synchronizing_)
+    if (!state_)
     {
         SEND(create_get_headers(), handle_send, _1);
     }

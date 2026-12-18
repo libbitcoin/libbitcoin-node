@@ -85,6 +85,12 @@ void chaser::request_template(bool detailed,
     node_.build_template(detailed, std::move(handler));
 }
 
+void chaser::request_successors(const template_projection::ptr& projection,
+    size_t count, successors_handler&& handler) NOEXCEPT
+{
+    node_.build_successors(projection, count, std::move(handler));
+}
+
 void chaser::organize_submitted(const system::chain::header::cptr& header,
     const system::chain::view::block::cptr& block, bool milestone,
     organize_handler&& handler) NOEXCEPT

@@ -633,3 +633,333 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__scan__unmapped_top__extended, scan_unex
 }
 
 BC_AUTO_TEST_SUITE_END()
+
+BC_AUTO_TEST_SUITE(chaser_transaction_revalidation_tests)
+
+// A node that runs its network without starting its own chasers.
+class revalidation_node
+  : public full_node
+{
+public:
+    using full_node::full_node;
+
+protected:
+    void do_start(const result_handler& handler) NOEXCEPT override
+    {
+        network::net::do_start(handler);
+    }
+
+    void do_run(const result_handler& handler) NOEXCEPT override
+    {
+        network::net::do_run(handler);
+    }
+};
+
+// A transaction chaser whose first revalidation is computed only once
+// started, and its result held, unapplied, until released.
+class revalidation_accessor
+  : public chaser_transaction
+{
+public:
+    using chaser_transaction::chaser_transaction;
+
+    /// Compute the first revalidation (once posted).
+    void compute()
+    {
+        std::call_once(computed_, [this]() NOEXCEPT
+        {
+            computing_.set_value();
+        });
+    }
+
+    /// True once the first revalidation result is held (bounded).
+    bool held()
+    {
+        using namespace std::chrono;
+        return held_future_.wait_for(seconds(10)) == std::future_status::ready;
+    }
+
+    /// Count of txs passed by the held result (once held).
+    size_t passed() const
+    {
+        return std::count(passed_.begin(), passed_.end(), one);
+    }
+
+    /// Apply the held result on the strand (once held).
+    bool release()
+    {
+        std::promise<void> applied{};
+        network::io::post(strand(), [&]() NOEXCEPT
+        {
+            chaser_transaction::do_revalidated(links_, passed_, sigops_,
+                ctx_);
+            applied.set_value();
+        });
+
+        using namespace std::chrono;
+        return applied.get_future().wait_for(seconds(10)) ==
+            std::future_status::ready;
+    }
+
+protected:
+    void do_revalidate(const tx_links_cptr& links,
+        const chain::context& ctx) NOEXCEPT override
+    {
+        computing_future_.wait();
+        chaser_transaction::do_revalidate(links, ctx);
+    }
+
+    void do_revalidated(const tx_links_cptr& links,
+        const data_chunk& passed, const std::vector<size_t>& sigops,
+        const chain::context& ctx) NOEXCEPT override
+    {
+        if (holding_)
+        {
+            holding_ = false;
+            links_ = links;
+            passed_ = passed;
+            sigops_ = sigops;
+            ctx_ = ctx;
+            held_.set_value();
+            return;
+        }
+
+        chaser_transaction::do_revalidated(links, passed, sigops, ctx);
+    }
+
+private:
+    bool holding_{ true };
+    tx_links_cptr links_{};
+    data_chunk passed_{};
+    std::vector<size_t> sigops_{};
+    chain::context ctx_{};
+    std::once_flag computed_{};
+    std::promise<void> computing_{};
+    std::shared_future<void> computing_future_{ computing_.get_future() };
+    std::promise<void> held_{};
+    std::future<void> held_future_{ held_.get_future() };
+};
+
+// A running node whose only chaser is the transaction chaser under test,
+// compacting when any row is dropped.
+struct chaser_transaction_revalidation_fixture
+{
+    DELETE_COPY_MOVE(chaser_transaction_revalidation_fixture);
+
+    chaser_transaction_revalidation_fixture()
+      : config_{ configured() },
+        store_{ config_.database },
+        query_{ store_ },
+        node_{ query_, config_, log_ },
+        chaser_{ node_ }
+    {
+        test::clear(test::directory);
+        auto ec = store_.create([](auto, auto) {});
+        BC_REQUIRE_MESSAGE(!ec, ec.message());
+        BC_REQUIRE(query_.initialize(config_.bitcoin.genesis_block));
+        BC_REQUIRE(stored_parent(query_));
+
+        std::promise<code> started{};
+        node_.start([&](const code& ec) NOEXCEPT
+        {
+            started.set_value(ec);
+        });
+
+        ec = started.get_future().get();
+        BC_REQUIRE_MESSAGE(!ec, ec.message());
+
+        std::promise<code> chased{};
+        network::io::post(node_.strand(), [&]() NOEXCEPT
+        {
+            chased.set_value(chaser_.start());
+        });
+
+        ec = chased.get_future().get();
+        BC_REQUIRE_MESSAGE(!ec, ec.message());
+
+        std::promise<code> running{};
+        node_.run([&](const code& ec) NOEXCEPT
+        {
+            running.set_value(ec);
+        });
+
+        ec = running.get_future().get();
+        BC_REQUIRE_MESSAGE(!ec, ec.message());
+    }
+
+    ~chaser_transaction_revalidation_fixture()
+    {
+        chaser_.compute();
+        chaser_.stopping(network::error::service_stopped);
+        node_.close();
+        chaser_.stop();
+        const auto ec = store_.close([](auto, auto) {});
+        BC_WARN_MESSAGE(!ec, ec.message());
+        test::clear(test::directory);
+    }
+
+    static configuration configured()
+    {
+        configuration config{ test::node_configuration() };
+        config.database.path = TEST_DIRECTORY;
+        config.network.path = TEST_DIRECTORY;
+        config.network.inbound.connections = 0;
+        config.network.inbound.binds.clear();
+        config.network.outbound.connections = 0;
+        config.network.outbound.seeds.clear();
+        config.network.enable_relay = true;
+        config.node.currency_window_minutes = 0;
+        config.database.compactor_ratio = 1;
+
+        using deployment = chain::chain_state::deployment;
+        config.bitcoin.bip9_bit0_deployment.start =
+            deployment::always_active;
+
+        config.database.initialize(config.bitcoin, config.node.limited_blocks,
+            config.node.provide_filters, config.node.require_witness,
+            config.node.silent_start_height);
+
+        return config;
+    }
+
+    using result = std::pair<code, size_t>;
+    result submit(const chain::transactions_cptr& txs)
+    {
+        std::promise<result> promise{};
+        chaser_.submit(txs, false, [&](const code& ec, size_t index) NOEXCEPT
+        {
+            promise.set_value({ ec, index });
+        });
+
+        return promise.get_future().get();
+    }
+
+    // Confirm a block of a coinbase and the txs, under the pool flags.
+    database::header_link push(const chain::transaction_cptrs& txs)
+    {
+        const system::settings bitcoin{ chain::selection::mainnet };
+        const auto& genesis = bitcoin.genesis_block.header();
+        const auto height = add1(query_.get_top_confirmed());
+        const auto at = possible_narrow_cast<uint32_t>(height);
+        const chain::transaction coinbase
+        {
+            1u,
+            chain::inputs{ { chain::point{}, chain::script{}, max_uint32 } },
+            chain::outputs{ { 42u, chain::script{} } },
+            at
+        };
+        const chain::header header
+        {
+            1u, query_.get_top_confirmed_hash(), null_hash,
+            genesis.timestamp() + at, genesis.bits(), 0u
+        };
+
+        chain::transactions block_txs{ coinbase };
+        for (const auto& tx: txs)
+            block_txs.push_back(*tx);
+
+        const chain::block block{ header, block_txs };
+        if (!query_.set(block, database::context{ flags_, at, 0 }, {},
+            false, true))
+            return {};
+
+        const auto link = query_.to_header(block.hash());
+        if (!query_.push_candidate(link) || !query_.push_confirmed(link, true))
+            return {};
+
+        return link;
+    }
+
+    // Complete strand work posted before this call, retaining pool flags.
+    bool flush()
+    {
+        std::promise<void> promise{};
+        chaser_.build_template(false, [&](const code&,
+            const system::chain::context& context, const system::hash_digest&,
+            const node::pool_template_ptr&, const node::template_txs_ptr&,
+            const node::template_projection::ptr&) NOEXCEPT
+        {
+            flags_ = context.flags;
+            promise.set_value();
+        });
+
+        using namespace std::chrono;
+        return promise.get_future().wait_for(seconds(10)) ==
+            std::future_status::ready;
+    }
+
+    // True once the predicate holds (bounded).
+    bool await(const std::function<bool()>& predicate)
+    {
+        using namespace std::chrono;
+        const auto deadline = steady_clock::now() + seconds(10);
+        while (steady_clock::now() < deadline)
+        {
+            if (predicate())
+                return true;
+
+            std::this_thread::sleep_for(milliseconds(10));
+        }
+
+        return false;
+    }
+
+    bool rowless(const database::tx_link& link)
+    {
+        return store_.pool.first(link).is_terminal();
+    }
+
+    configuration config_;
+    node::store store_;
+    node::query query_;
+    network::logger log_{};
+    revalidation_node node_;
+    revalidation_accessor chaser_;
+    uint32_t flags_{};
+};
+
+// A spender unvalidated by a reorganization passes revalidation, and a rival
+// is confirmed before the result is applied, so the compaction that drops its
+// row is held off until the result is applied.
+BC_FIXTURE_TEST_CASE(chaser_transaction__revalidated__rival_confirmed_before_applied__compacted_after, chaser_transaction_revalidation_fixture)
+{
+    const auto first = spend(parent_value - 1'000);
+    const auto second = spend(first->hash(false), parent_value - 3'000);
+    const auto rival = spend(first->hash(false), parent_value - 2'000);
+    const auto opened = flush();
+    const auto block = push({ first });
+    node_.notify(node::error::success, chases::organized{ block });
+    const auto result = submit(package({ second }));
+    const auto link = query_.to_tx(second->hash(false));
+    const auto popped = query_.pop_confirmed() && query_.pop_candidate();
+    node_.notify(node::error::success, chases::reorganized{ block });
+    const auto repooled = await([&]() { return query_.is_pooled(query_.to_tx(first->hash(false))); });
+    const auto settled = flush();
+    chaser_.compute();
+    const auto held = chaser_.held();
+    const auto again = push({ first, rival });
+    node_.notify(node::error::success, chases::organized{ again });
+    const auto topped = await([&]() { return query_.get_pool_top() == again; });
+    const auto flushed = flush();
+    const auto kept = !rowless(link);
+    const auto released = chaser_.release();
+    const auto compacted = await([&]() { return rowless(link); });
+
+    BC_REQUIRE(opened);
+    BC_REQUIRE(!block.is_terminal());
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE(popped);
+    BC_REQUIRE(repooled);
+    BC_REQUIRE(settled);
+    BC_REQUIRE(held);
+    BC_REQUIRE_EQUAL(chaser_.passed(), 1u);
+    BC_REQUIRE(!again.is_terminal());
+    BC_REQUIRE(topped);
+    BC_REQUIRE(flushed);
+    BC_REQUIRE(kept);
+    BC_REQUIRE(released);
+    BC_REQUIRE(!node_.suspended());
+    BC_REQUIRE(compacted);
+}
+
+BC_AUTO_TEST_SUITE_END()

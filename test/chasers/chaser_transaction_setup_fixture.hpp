@@ -570,7 +570,8 @@ struct chaser_transaction_setup_fixture
         node_.build_template(false, [&](const code& ec,
             const system::chain::context& context, const system::hash_digest&,
             const node::pool_template_ptr& out,
-            const node::template_txs_ptr&) NOEXCEPT
+            const node::template_txs_ptr&,
+            const node::template_projection::ptr&) NOEXCEPT
         {
             const auto links = out ? out->links : database::tx_links{};
             promise.set_value({ ec, context.height, links });
@@ -587,7 +588,8 @@ struct chaser_transaction_setup_fixture
         node_.build_template(details, [&](const code& ec,
             const system::chain::context&, const system::hash_digest&,
             const node::pool_template_ptr& out,
-            const node::template_txs_ptr& txs) NOEXCEPT
+            const node::template_txs_ptr& txs,
+            const node::template_projection::ptr&) NOEXCEPT
         {
             promise.set_value({ ec, *out, *txs });
         });

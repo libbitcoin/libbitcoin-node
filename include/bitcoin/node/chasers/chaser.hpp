@@ -108,6 +108,11 @@ protected:
     virtual void request_template(bool detailed,
         template_handler&& handler) NOEXCEPT;
 
+    /// Build the blocks after the projection of a template, to count.
+    virtual void request_successors(
+        const template_projection::ptr& projection, size_t count,
+        successors_handler&& handler) NOEXCEPT;
+
     /// Organize a submitted header and archive its block (see full_node).
     virtual void organize_submitted(
         const system::chain::header::cptr& header,

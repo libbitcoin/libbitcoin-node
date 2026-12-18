@@ -74,6 +74,11 @@ public:
     virtual void build_template(bool detailed,
         template_handler&& handler) NOEXCEPT;
 
+    /// Build the blocks after the projection of a template, to count, null
+    /// if the pool has been compacted since the projection.
+    virtual void build_successors(const template_projection::ptr& projection,
+        size_t count, successors_handler&& handler) NOEXCEPT;
+
     /// Lowest rate (per virtual kilobyte) confirmed by the target block.
     void estimate(size_t target, estimate_mode mode,
         estimate_handler&& handler) NOEXCEPT override;
@@ -188,6 +193,9 @@ protected:
         const network::result_handler& handler) NOEXCEPT;
     virtual void do_build_template(bool detailed,
         const template_handler& handler) NOEXCEPT;
+    virtual void do_build_successors(
+        const template_projection::ptr& projection, size_t count,
+        const successors_handler& handler) NOEXCEPT;
     virtual void do_estimate(size_t target, estimate_mode mode,
         const estimate_handler& handler) NOEXCEPT;
     virtual void do_get_projection(size_t count,
@@ -497,6 +505,7 @@ private:
     estimate_state estimate_{};
     relay_state relay_{};
     submit_state submit_{};
+    uint64_t compactions_{};
     bool scanning_{};
 };
 

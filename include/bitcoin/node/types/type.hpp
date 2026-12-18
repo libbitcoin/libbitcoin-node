@@ -36,6 +36,9 @@ typedef std::function<void(const code&,
 
 /// Organization types.
 typedef std::function<void(const code&, const uint256_t&)> work_handler;
+typedef std::function<void(const code&,
+    const system::chain::chain_state::cptr&,
+    const uint256_t&)> branch_handler;
 typedef std::function<void(const code&, size_t)> organize_handler;
 typedef std::function<void(const code&, size_t)> submit_handler;
 typedef database::store<database::mmap> store;
@@ -52,11 +55,18 @@ typedef std::shared_ptr<database::pool_template> pool_template_ptr;
 typedef std::shared_ptr<database::template_txs> template_txs_ptr;
 typedef std::function<void(const code&, const system::chain::context&,
     const system::hash_digest&, const pool_template_ptr&,
-    const template_txs_ptr&)> template_handler;
+    const template_txs_ptr&,
+    const template_projection::ptr&)> template_handler;
 typedef std::function<void(const code&,
     const system::chain::chain_state::cptr&)> state_handler;
 typedef std::function<void(const code&,
     const block_template::cptr&)> block_template_handler;
+typedef std::shared_ptr<database::pool_templates> pool_templates_ptr;
+typedef std::function<void(const code&,
+    const pool_templates_ptr&)> successors_handler;
+typedef std::shared_ptr<const database::pool_template> pool_template_cptr;
+typedef std::function<void(const code&,
+    const pool_template_cptr&)> successor_handler;
 
 /// Confirmable types.
 typedef std::shared_ptr<const database::tx_links> tx_links_cptr;

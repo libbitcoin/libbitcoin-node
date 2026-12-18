@@ -140,6 +140,16 @@ void chaser_transaction::build_template(bool detailed,
     POST(do_build_template, detailed, std::move(handler));
 }
 
+void chaser_transaction::build_successors(
+    const template_projection::ptr& projection, size_t count,
+    successors_handler&& handler) NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_build_successors, projection, count, std::move(handler));
+}
+
 void chaser_transaction::estimate(size_t target, estimate_mode mode,
     estimate_handler&& handler) NOEXCEPT
 {
@@ -281,35 +291,77 @@ void chaser_transaction::do_build_template(bool detailed,
 
     if (closed())
     {
-        handler(network::error::service_stopped, {}, {}, {}, {});
+        handler(network::error::service_stopped, {}, {}, {}, {}, {});
         return;
     }
 
     if (!pooling_)
     {
-        handler(error::pooling_disabled, {}, {}, {}, {});
+        handler(error::pooling_disabled, {}, {}, {}, {}, {});
         return;
     }
 
     // The template is the first block of a projection.
     const auto& query = archive();
-    query::pool_projection projection{};
+    const auto projection = to_shared<template_projection>();
     const auto built = to_shared<database::pool_template>();
     const auto txs = to_shared<database::template_txs>();
     const auto start = now();
-    const auto ok = query.pool.get_pool_template(*built, projection,
-        block_limit()) && (!detailed ||
+    const auto ok = query.pool.get_pool_template(*built,
+        projection->projection, block_limit()) && (!detailed ||
         query.pool.get_template_txs(*txs, built->links));
 
     report(pool_scan::template_, start);
     if (!ok)
     {
-        handler(fault(database::error::integrity), {}, {}, {}, {});
+        handler(fault(database::error::integrity), {}, {}, {}, {}, {});
         return;
     }
 
+    projection->compactions = compactions_;
     handler(database::error::success, context_.pool, context_.previous, built,
-        txs);
+        txs, projection);
+}
+
+// private
+// Rows of a projection are of the pool it was resolved from.
+void chaser_transaction::do_build_successors(
+    const template_projection::ptr& projection, size_t count,
+    const successors_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (!pooling_)
+    {
+        handler(error::pooling_disabled, {});
+        return;
+    }
+
+    if (projection->compactions != compactions_)
+    {
+        handler(error::success, {});
+        return;
+    }
+
+    const auto built = to_shared<database::pool_templates>();
+    const auto start = now();
+    const auto ok = archive().pool.get_pool_successors(*built,
+        projection->projection, count, block_limit());
+
+    report(pool_scan::projection, start);
+    if (!ok)
+    {
+        handler(fault(database::error::integrity), {});
+        return;
+    }
+
+    handler(database::error::success, built);
 }
 
 // private

@@ -48,6 +48,11 @@ public:
     virtual void get_template(bool detailed,
         block_template_handler&& handler) NOEXCEPT;
 
+    /// Txs of the block at height above the template of sequence as the pool
+    /// drains, null if that template is not held or the pool drains first.
+    virtual void get_successor(uint64_t sequence, size_t height,
+        successor_handler&& handler) NOEXCEPT;
+
     /// Count a demand for template replacement by interval (or uncount).
     virtual void demand_template(bool demand) NOEXCEPT;
 
@@ -93,6 +98,8 @@ protected:
     virtual void do_stopping(const code& ec) NOEXCEPT;
     virtual void do_get_template(bool detailed,
         const block_template_handler& handler) NOEXCEPT;
+    virtual void do_get_successor(uint64_t sequence, size_t height,
+        const successor_handler& handler) NOEXCEPT;
     virtual void do_demand_template(bool demand) NOEXCEPT;
     virtual void do_register_rig(const registration& rig,
         const worker& worker, const work& share,
@@ -123,19 +130,35 @@ private:
     typedef std::function<void(const code&,
         const database::header_link&)> found_handler;
 
+    // A request for the successor at height of the template of sequence.
+    struct successor_request
+    {
+        uint64_t sequence;
+        size_t height;
+        successor_handler handler;
+    };
+
     void build() NOEXCEPT;
     void handle_build(const code& ec, const system::chain::context& context,
         const system::hash_digest& previous, const pool_template_ptr& built,
-        const template_txs_ptr& txs, uint64_t generation, size_t moves,
-        bool detailed) NOEXCEPT;
+        const template_txs_ptr& txs,
+        const template_projection::ptr& projection, uint64_t generation,
+        size_t moves, bool detailed) NOEXCEPT;
     void do_build(const code& ec, const system::chain::context& context,
         const system::hash_digest& previous, const pool_template_ptr& built,
-        const template_txs_ptr& txs, uint64_t generation, size_t moves,
-        bool detailed) NOEXCEPT;
+        const template_txs_ptr& txs,
+        const template_projection::ptr& projection, uint64_t generation,
+        size_t moves, bool detailed) NOEXCEPT;
     void replace(const system::chain::context& context,
         const system::hash_digest& previous, database::pool_template& built,
-        database::template_txs& txs, bool detailed) NOEXCEPT;
+        database::template_txs& txs,
+        const template_projection::ptr& projection, bool detailed) NOEXCEPT;
     void complete(const code& ec) NOEXCEPT;
+    void serve() NOEXCEPT;
+    void handle_successors(const code& ec, const pool_templates_ptr& built,
+        const template_projection::ptr& projection) NOEXCEPT;
+    void do_successors(const code& ec, const pool_templates_ptr& built,
+        const template_projection::ptr& projection) NOEXCEPT;
     void start_timer() NOEXCEPT;
     void handle_timer(const code& ec) NOEXCEPT;
     system::chain::view::block::cptr to_block(
@@ -168,6 +191,9 @@ private:
 
     // These are protected by strand.
     block_template::cptr held_{};
+    template_projection::ptr projection_{};
+    std::vector<pool_template_cptr> successors_{};
+    std::vector<successor_request> pending_{};
     std::vector<block_template_handler> waiting_{};
     network::deadline::ptr timer_{};
     uint64_t built_{};
@@ -175,6 +201,9 @@ private:
     size_t moved_{};
     size_t demand_{};
     bool building_{};
+    bool extending_{};
+    bool drained_{};
+    bool stale_{};
     bool detailed_{};
     std::chrono::steady_clock::time_point requested_{};
     std::set<database::rig_id> active_{};

@@ -88,7 +88,7 @@ void chaser_transaction::do_bump() NOEXCEPT
 
         if (!sweep())
         {
-            fault(error::transaction11);
+            fault(error::transaction24);
             return;
         }
 
@@ -193,15 +193,16 @@ bool chaser_transaction::is_sufficient(
         database::context::from(ctx));
 }
 
-// Rows are of pool top, so a pass waits for it to be confirmed top. Rebuilt
-// cells take their causes of insufficiency.
+// Rows are of pool top, so a pass waits for it to be confirmed top, and
+// revalidation holds links to rows, so a pass waits for it to complete.
+// Rebuilt cells take their causes of insufficiency.
 void chaser_transaction::do_compact() NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     auto& query = archive();
-    if (closed() || !pooling_ || !query.is_coalesced() ||
-        context_.top != query.to_top_confirmed())
+    if (closed() || !pooling_ || context_.revalidating ||
+        !query.is_coalesced() || context_.top != query.to_top_confirmed())
         return;
 
     bool compacted{};
@@ -230,10 +231,11 @@ void chaser_transaction::do_compact() NOEXCEPT
 
     relay_.marks = std::move(marks);
     estimate_.estimating = false;
+    ++compactions_;
     context_.due = true;
     fire(events::pool_rows, query.pool_records());
     if (!sweep())
-        fault(error::transaction11);
+        fault(error::transaction25);
 }
 
 // Arrivals are held newest first, to the widest window that reads them.
@@ -358,13 +360,16 @@ void chaser_transaction::do_revalidated(const tx_links_cptr& links,
     if (closed())
         return;
 
+    // Compaction is queued behind revalidation that held it off.
+    POST(do_compact);
+
     if (context_.unvalidated || !is_sufficient(ctx))
     {
         context_.retried.flags = {};
         context_.unvalidated = true;
         context_.due = true;
         if (!sweep())
-            fault(error::transaction11);
+            fault(error::transaction26);
 
         return;
     }
@@ -385,7 +390,7 @@ void chaser_transaction::do_revalidated(const tx_links_cptr& links,
     const auto revalidated = database::context::from(ctx);
     if (!archive().pool.set_pooled_contexts(valid, counts, revalidated))
     {
-        fault(error::transaction2);
+        fault(error::transaction13);
         return;
     }
 
@@ -396,7 +401,7 @@ void chaser_transaction::do_revalidated(const tx_links_cptr& links,
 
     context_.due = true;
     if (!sweep())
-        fault(error::transaction11);
+        fault(error::transaction27);
 }
 
 void chaser_transaction::start_scan(bool remap) NOEXCEPT
@@ -477,14 +482,14 @@ bool chaser_transaction::repool(header_t link) NOEXCEPT
         const auto tx = query.get_transaction(fk, true);
         if (!tx || !query.populate_with_metadata(*tx))
         {
-            fault(error::transaction7);
+            fault(error::transaction18);
             return false;
         }
 
         // Block txs are already silent indexed.
         if (!set_pooled(fk, *tx, ctx))
         {
-            fault(error::transaction2);
+            fault(error::transaction14);
             return false;
         }
 

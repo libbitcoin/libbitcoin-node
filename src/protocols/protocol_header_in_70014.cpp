@@ -225,7 +225,7 @@ void protocol_header_in_70014::collect(const compact_block& message,
     chain::context ctx{};
     if (!query.get_context(ctx, link))
     {
-        stop(fault(error::protocol2));
+        stop(fault(error::protocol3));
         return;
     }
 
@@ -246,7 +246,7 @@ void protocol_header_in_70014::collect(const compact_block& message,
 
     if (!scan(block))
     {
-        stop(fault(error::protocol2));
+        stop(fault(error::protocol4));
         return;
     }
 
@@ -441,7 +441,7 @@ void protocol_header_in_70014::identify(const gate_t::ptr& gate) NOEXCEPT
         !archive().get_context(ctx, block.link))
     {
         fill_.reset();
-        stop(fault(error::protocol2));
+        stop(fault(error::protocol5));
         return;
     }
 

@@ -87,6 +87,10 @@ public:
     /// Work a proven header branch must reach (candidate or configured).
     virtual void get_minimum_work(work_handler&& handler) NOEXCEPT;
 
+    /// Cached chain state of a branch parent, and minimum work.
+    virtual void get_branch_state(const system::hash_digest& previous,
+        branch_handler&& handler) NOEXCEPT;
+
     /// Manage download queue.
     virtual void get_hashes(map_handler&& handler) NOEXCEPT;
     virtual void put_hashes(const map_ptr& map,
@@ -151,6 +155,11 @@ public:
     /// The template held, built first if the chain or pool has moved.
     virtual void get_template(bool detailed,
         block_template_handler&& handler) NOEXCEPT;
+
+    /// Txs of the block at height above the template of sequence as the pool
+    /// drains, null if that template is not held or the pool drains first.
+    virtual void get_successor(uint64_t sequence, size_t height,
+        successor_handler&& handler) NOEXCEPT;
 
     /// Count a demand for template replacement by interval (or uncount).
     virtual void demand_template(bool demand) NOEXCEPT;

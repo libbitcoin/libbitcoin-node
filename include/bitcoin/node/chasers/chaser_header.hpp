@@ -60,8 +60,7 @@ public:
     virtual void organize_compact(const system::chain::header::cptr& header,
         organize_handler&& handler) NOEXCEPT;
 
-    /// Organize a submitted header and archive its block, prioritized (a tie
-    /// wins), milestone set if valid by construction.
+    /// Organize submitted header and archive its block, prioritized (tie wins).
     void organize_submitted(const system::chain::header::cptr& header,
         const system::chain::view::block::cptr& block, bool milestone,
         organize_handler&& handler) NOEXCEPT override;
@@ -72,6 +71,10 @@ public:
 
     /// Work a proven header branch must reach (candidate or configured).
     virtual void get_minimum_work(work_handler&& handler) NOEXCEPT;
+
+    /// Chain state of branch parent (or null), and work required.
+    virtual void get_branch_state(const system::hash_digest& previous,
+        branch_handler&& handler) NOEXCEPT;
 
 protected:
     using header_link = database::header_link;
@@ -99,6 +102,10 @@ protected:
 
     /// Obtain the work a proven header branch must reach.
     virtual void do_get_minimum_work(const work_handler& handler) NOEXCEPT;
+
+    /// Obtain the cached state of a branch parent and the minimum work.
+    virtual void do_get_branch_state(const system::hash_digest& previous,
+        const branch_handler& handler) NOEXCEPT;
 
 private:
     using header_links = database::header_links;
@@ -167,6 +174,8 @@ private:
     size_t get_window() const NOEXCEPT;
     uint256_t get_window_work() const NOEXCEPT;
     uint256_t get_minimum_work() const NOEXCEPT;
+    chain_state::cptr get_cached_state(
+        const system::hash_digest& previous_hash) const NOEXCEPT;
     chain_state::cptr get_chain_state(
         const system::hash_digest& previous_hash) const NOEXCEPT;
     bool get_branch_work(uint256_t& branch_work,

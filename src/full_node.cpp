@@ -225,6 +225,12 @@ void full_node::get_minimum_work(work_handler&& handler) NOEXCEPT
     chaser_header_.get_minimum_work(std::move(handler));
 }
 
+void full_node::get_branch_state(const system::hash_digest& previous,
+    branch_handler&& handler) NOEXCEPT
+{
+    chaser_header_.get_branch_state(previous, std::move(handler));
+}
+
 void full_node::submit(const system::chain::transactions_cptr& txs, bool test,
     submit_handler&& handler) NOEXCEPT
 {
@@ -261,6 +267,13 @@ void full_node::build_template(bool detailed,
     chaser_transaction_.build_template(detailed, std::move(handler));
 }
 
+void full_node::build_successors(const template_projection::ptr& projection,
+    size_t count, successors_handler&& handler) NOEXCEPT
+{
+    chaser_transaction_.build_successors(projection, count,
+        std::move(handler));
+}
+
 void full_node::subscribe_pool(pool_notifier&& handler) NOEXCEPT
 {
     chaser_transaction_.subscribe_pool(std::move(handler));
@@ -275,6 +288,12 @@ void full_node::get_template(bool detailed,
     block_template_handler&& handler) NOEXCEPT
 {
     chaser_template_.get_template(detailed, std::move(handler));
+}
+
+void full_node::get_successor(uint64_t sequence, size_t height,
+    successor_handler&& handler) NOEXCEPT
+{
+    chaser_template_.get_successor(sequence, height, std::move(handler));
 }
 
 void full_node::demand_template(bool demand) NOEXCEPT

@@ -101,6 +101,12 @@ void protocol::get_template(bool detailed,
     session_->get_template(detailed, std::move(handler));
 }
 
+void protocol::get_successor(uint64_t sequence, size_t height,
+    successor_handler&& handler) NOEXCEPT
+{
+    session_->get_successor(sequence, height, std::move(handler));
+}
+
 void protocol::demand_template(bool demand) NOEXCEPT
 {
     session_->demand_template(demand);
@@ -273,6 +279,12 @@ void protocol::prioritize(const system::hash_digest& hash,
 void protocol::get_minimum_work(work_handler&& handler) NOEXCEPT
 {
     session_->get_minimum_work(std::move(handler));
+}
+
+void protocol::get_branch_state(const system::hash_digest& previous,
+    branch_handler&& handler) NOEXCEPT
+{
+    session_->get_branch_state(previous, std::move(handler));
 }
 
 void protocol::submit(const system::chain::transactions_cptr& txs, bool test,
