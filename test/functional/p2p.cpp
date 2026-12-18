@@ -743,6 +743,41 @@ BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__full_messages__proven_and_ar
     BC_REQUIRE(candidate(2001));
 }
 
+BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__unknown_parent_in_branch_then_empty__completed, p2p_regtest_setup_fixture)
+{
+    BC_REQUIRE(handshake(network_node, level::headers_protocol));
+    receive(get_headers::command);
+
+    send(segment(1, 2000), level::headers_protocol);
+    receive(get_headers::command);
+
+    send(headers{ { mine(system::one_hash, chain().back()->timestamp()) } }, level::headers_protocol);
+    const auto request = get_headers::deserialize(level::headers_protocol, receive(get_headers::command));
+    BC_REQUIRE(request);
+    BC_REQUIRE(request->start_hashes.front() == config_.bitcoin.genesis_block.hash());
+
+    send(headers{}, level::headers_protocol);
+    send(get_headers{ { config_.bitcoin.genesis_block.hash() }, system::null_hash }, level::headers_protocol);
+    BC_REQUIRE(headers::deserialize(level::headers_protocol, receive(headers::command)));
+}
+
+BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__unknown_parent_in_branch__branch_proven, p2p_regtest_setup_fixture)
+{
+    BC_REQUIRE(handshake(network_node, level::headers_protocol));
+    receive(get_headers::command);
+
+    send(segment(1, 2000), level::headers_protocol);
+    receive(get_headers::command);
+
+    send(headers{ { mine(system::one_hash, chain().back()->timestamp()) } }, level::headers_protocol);
+    receive(get_headers::command);
+
+    send(segment(2001, 1), level::headers_protocol);
+    const auto proven = get_headers::deserialize(level::headers_protocol, receive(get_headers::command));
+    BC_REQUIRE(proven);
+    BC_REQUIRE(proven->start_hashes.front() == config_.bitcoin.genesis_block.hash());
+}
+
 BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__sample_budget__proven_and_archived, p2p_regtest_sampled_setup_fixture)
 {
     BC_REQUIRE(handshake(network_node, level::headers_protocol));

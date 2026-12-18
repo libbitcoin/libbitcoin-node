@@ -284,10 +284,15 @@ bool protocol_header_in_31800::restart(const hash_digest& previous) NOEXCEPT
     BC_ASSERT(stranded());
     const auto& query = archive();
     if (!state_ || state_->hash() != previous)
-        state_ = query.get_confirmed_chain_state(system_settings(), previous);
+    {
+        // An unknown parent retains the branch in progress.
+        const auto& settings = system_settings();
+        const auto state = query.get_confirmed_chain_state(settings, previous);
+        if (!state)
+            return false;
 
-    if (!state_)
-        return false;
+        state_ = state;
+    }
 
     synchronizing_ = true;
     samples_.clear();
