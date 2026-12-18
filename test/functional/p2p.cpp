@@ -768,6 +768,73 @@ BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__sample_budget__proven_and_ar
     BC_REQUIRE(candidate(4001));
 }
 
+BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__orphan_announcement_synchronizing__restarted, p2p_regtest_setup_fixture)
+{
+    BC_REQUIRE(handshake(network_node, level::headers_protocol));
+    receive(get_headers::command);
+
+    send(segment(1, 2000), level::headers_protocol);
+    receive(get_headers::command);
+    send(headers{ { mine(system::null_hash, regtest().genesis_block.header().timestamp()) } }, level::headers_protocol);
+    const auto request = get_headers::deserialize(level::headers_protocol, receive(get_headers::command));
+    send(headers{}, level::headers_protocol);
+    send(segment(1, 2000), level::headers_protocol);
+    const auto next = get_headers::deserialize(level::headers_protocol, receive(get_headers::command));
+
+    BC_REQUIRE(request);
+    BC_REQUIRE(request->start_hashes.front() == config_.bitcoin.genesis_block.hash());
+    BC_REQUIRE(next);
+    BC_REQUIRE(next->start_hashes.front() == chain().at(1999)->hash());
+}
+
+BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__stored_parent_below_top__proven_from_parent, p2p_regtest_setup_fixture)
+{
+    const auto timestamp = regtest().genesis_block.header().timestamp();
+    const auto fork2 = mine(chain().at(0)->hash(), timestamp + 1000u);
+    BC_REQUIRE(handshake(network_node, level::headers_protocol));
+    receive(get_headers::command);
+
+    send(segment(1, 3), level::headers_protocol);
+    receive(get_headers::command);
+    send(segment(1, 3), level::headers_protocol);
+    receive(get_headers::command);
+    send(headers{ { fork2 } }, level::headers_protocol);
+    const auto proven = get_headers::deserialize(level::headers_protocol, receive(get_headers::command));
+
+    BC_REQUIRE(proven);
+    BC_REQUIRE(proven->start_hashes.front() == chain().at(0)->hash());
+}
+
+BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__weak_parent__proven_from_parent, p2p_regtest_setup_fixture)
+{
+    const auto timestamp = regtest().genesis_block.header().timestamp();
+    const auto weak1 = mine(regtest().genesis_block.hash(), timestamp + 1000u);
+    const auto weak2 = mine(weak1->hash(), timestamp + 1001u);
+    BC_REQUIRE(handshake(network_node, level::headers_protocol));
+    receive(get_headers::command);
+
+    send(segment(1, 3), level::headers_protocol);
+    receive(get_headers::command);
+    send(segment(1, 3), level::headers_protocol);
+    receive(get_headers::command);
+    send(headers{ { weak1 } }, level::headers_protocol);
+    receive(get_headers::command);
+    send(headers{ { weak1 } }, level::headers_protocol);
+    const auto cached = get_headers::deserialize(level::headers_protocol, receive(get_headers::command));
+    send(segment(4, 1), level::headers_protocol);
+    receive(get_headers::command);
+    send(segment(4, 1), level::headers_protocol);
+    receive(get_headers::command);
+    send(headers{ { weak2 } }, level::headers_protocol);
+    const auto proven = get_headers::deserialize(level::headers_protocol, receive(get_headers::command));
+
+    BC_REQUIRE(cached);
+    BC_REQUIRE(cached->start_hashes.front() == weak1->hash());
+    BC_REQUIRE(query_.to_header(weak1->hash()).is_terminal());
+    BC_REQUIRE(proven);
+    BC_REQUIRE(proven->start_hashes.front() == weak1->hash());
+}
+
 // inv (in, 31800)
 // ----------------------------------------------------------------------------
 
