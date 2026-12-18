@@ -193,15 +193,16 @@ bool chaser_transaction::is_sufficient(
         database::context::from(ctx));
 }
 
-// Rows are of pool top, so a pass waits for it to be confirmed top. Rebuilt
-// cells take their causes of insufficiency.
+// Rows are of pool top, so a pass waits for it to be confirmed top, and
+// revalidation holds links to rows, so a pass waits for it to complete.
+// Rebuilt cells take their causes of insufficiency.
 void chaser_transaction::do_compact() NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     auto& query = archive();
-    if (closed() || !pooling_ || !query.is_coalesced() ||
-        context_.top != query.to_top_confirmed())
+    if (closed() || !pooling_ || context_.revalidating ||
+        !query.is_coalesced() || context_.top != query.to_top_confirmed())
         return;
 
     bool compacted{};
@@ -358,6 +359,9 @@ void chaser_transaction::do_revalidated(const tx_links_cptr& links,
     context_.revalidating = false;
     if (closed())
         return;
+
+    // Compaction is queued behind revalidation that held it off.
+    POST(do_compact);
 
     if (context_.unvalidated || !is_sufficient(ctx))
     {
