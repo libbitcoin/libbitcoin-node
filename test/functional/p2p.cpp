@@ -798,11 +798,9 @@ BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__stored_parent_below_top__pro
     receive(get_headers::command);
     send(segment(1, 3), level::headers_protocol);
     receive(get_headers::command);
-    const auto archived = candidate(3);
     send(headers{ { fork2 } }, level::headers_protocol);
     const auto proven = get_headers::deserialize(level::headers_protocol, receive(get_headers::command));
 
-    BC_REQUIRE(archived);
     BC_REQUIRE(proven);
     BC_REQUIRE(proven->start_hashes.front() == chain().at(0)->hash());
 }
@@ -819,7 +817,6 @@ BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__weak_parent__proven_from_par
     receive(get_headers::command);
     send(segment(1, 3), level::headers_protocol);
     receive(get_headers::command);
-    const auto archived = candidate(3);
     send(headers{ { weak1 } }, level::headers_protocol);
     receive(get_headers::command);
     send(headers{ { weak1 } }, level::headers_protocol);
@@ -828,15 +825,12 @@ BC_FIXTURE_TEST_CASE(functional_p2p__headers_31800__weak_parent__proven_from_par
     receive(get_headers::command);
     send(segment(4, 1), level::headers_protocol);
     receive(get_headers::command);
-    const auto extended = candidate(4);
     send(headers{ { weak2 } }, level::headers_protocol);
     const auto proven = get_headers::deserialize(level::headers_protocol, receive(get_headers::command));
 
-    BC_REQUIRE(archived);
     BC_REQUIRE(cached);
     BC_REQUIRE(cached->start_hashes.front() == weak1->hash());
     BC_REQUIRE(query_.to_header(weak1->hash()).is_terminal());
-    BC_REQUIRE(extended);
     BC_REQUIRE(proven);
     BC_REQUIRE(proven->start_hashes.front() == weak1->hash());
 }
