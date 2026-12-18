@@ -113,9 +113,17 @@ bool protocol_transaction_out_106::handle_chase(const code&,
     {
         case chase::relay:
         {
-            const auto& relay = to_payload<chase::relay>(value);
-            if (is_relayed(relay.slots))
-                POST(do_announce, relay.link, relay.slots);
+            const auto& txs = to_payload<chase::relay>(value).txs;
+            const auto relayed = std::ranges::any_of(*txs,
+                [this](const auto& tx) NOEXCEPT
+                {
+                    return is_relayed(tx.slots);
+                });
+
+            if (relayed)
+            {
+                POST(do_announce, txs);
+            }
 
             break;
         }
@@ -131,15 +139,24 @@ bool protocol_transaction_out_106::handle_chase(const code&,
 // Outbound (inv).
 // ----------------------------------------------------------------------------
 
-bool protocol_transaction_out_106::do_announce(transaction_t link,
-    uint64_t slots) NOEXCEPT
+// Txs of a relay decision are queued in one strand turn, so ahead of the flush.
+// The queue is sent first if they could exceed the limit of its inv.
+bool protocol_transaction_out_106::do_announce(
+    const std::shared_ptr<const relay_items>& txs) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    if (stopped() || !is_relayed(slots))
+    if (stopped())
         return false;
 
-    return announce(tx_identifier(link));
+    if (queued_.size() > floored_subtract(max_inventory, txs->size()))
+        send_queued();
+
+    for (const auto& tx: *txs)
+        if (is_relayed(tx.slots) && !announce(tx_identifier(tx.link)))
+            return false;
+
+    return true;
 }
 
 bool protocol_transaction_out_106::is_relayed(uint64_t slots) const NOEXCEPT
