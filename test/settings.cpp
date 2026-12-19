@@ -127,6 +127,20 @@ BC_AUTO_TEST_CASE(settings__node__signet_context__expected)
     BC_REQUIRE_EQUAL(node.batch_verify, 1'000'000_u64);
 }
 
+BC_AUTO_TEST_CASE(settings__minimum_fee_rate___0_00001__1000)
+{
+    node::settings node{};
+    node.pool.minimum_fee_rate = 0.00001;
+    BC_REQUIRE_EQUAL(node.pool.minimum_fee_rate_(), 1000_u64);
+}
+
+BC_AUTO_TEST_CASE(settings__minimum_fee_rate___0_00007__7000)
+{
+    node::settings node{};
+    node.pool.minimum_fee_rate = 0.00007;
+    BC_REQUIRE_EQUAL(node.pool.minimum_fee_rate_(), 7000_u64);
+}
+
 BC_AUTO_TEST_CASE(settings__services_provided__default__network_witness_v2)
 {
     const node::settings node{};

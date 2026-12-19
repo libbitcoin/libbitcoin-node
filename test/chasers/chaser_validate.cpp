@@ -1167,8 +1167,7 @@ struct validate_noncandidates_fixture
     }
 };
 
-// Commits prevalid to admitting bank, loses drain claim during first drain,
-// as completing validation does.
+// Commits a prevalid to the admitting bank and loses the claim in a drain.
 struct validate_drain_accessor
   : chaser_validate
 {
@@ -1379,8 +1378,8 @@ BC_FIXTURE_TEST_CASE(chaser_validate__process_batch__residual_commit_during_drai
     validate_drain_accessor instance{ node_, second };
     instance.drain();
     BC_REQUIRE(instance.lost_);
-    BC_REQUIRE(is_zero(query_.prevalid_records(false)));
-    BC_REQUIRE(is_zero(query_.prevalid_records(true)));
+    BC_REQUIRE_EQUAL(query_.prevalid_records(false), zero);
+    BC_REQUIRE_EQUAL(query_.prevalid_records(true), zero);
     BC_REQUIRE(is_valid_only(state(validate_x1())));
     BC_REQUIRE(is_valid_only(state(validate_a1())));
 }

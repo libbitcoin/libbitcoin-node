@@ -529,6 +529,7 @@ void full_node::fault(const code& ec) NOEXCEPT
         LOGF("Store fault (unrecoverable) '" << query_.get_fault().message()
             << "' following, " << ec.message());
         /* bool */ query_.set_fault_lock();
+        stop_services(ec);
     }
     else if (ec)
     {
