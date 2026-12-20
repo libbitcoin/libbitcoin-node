@@ -316,6 +316,54 @@ static const chain::script& validate_hashcover_leaf()
     return instance;
 }
 
+constexpr secp521r1_schnorr::secret_t validate_p521_secret{ 0x00, 0x42 };
+constexpr uint32_t validate_p521_rules =
+    validate_taproot_rules | chain::flags::bip360_rule |
+    chain::flags::bip_p521_rule;
+
+// push(key) op_checksig
+static const chain::script& validate_p521_leaf()
+{
+    using namespace chain;
+    static const script instance = []()
+    {
+        secp521r1_schnorr::key_t key{};
+        if (!secp521r1_schnorr::public_key(key, validate_p521_secret))
+            return script{};
+
+        return script{ operations{ { to_chunk(key), true },
+            { opcode::checksig } } };
+    }();
+
+    return instance;
+}
+
+constexpr uint32_t validate_p521_csmux_rules =
+    validate_shrincs_rules | chain::flags::bip_p521_rule;
+
+// push(flag, key) op_checksig
+static const chain::script& validate_p521_csmux_leaf()
+{
+    using namespace chain;
+    static const script instance = []()
+    {
+        secp521r1_schnorr::key_t key{};
+        if (!secp521r1_schnorr::public_key(key, validate_p521_secret))
+            return script{};
+
+        const auto flagged = build_chunk(
+        {
+            data_chunk{ to_value(key_version::p521) },
+            key
+        });
+
+        return script{ operations{ { flagged, true },
+            { opcode::checksig } } };
+    }();
+
+    return instance;
+}
+
 static const hashes& validate_shrincs_path()
 {
     static const hashes instance{ null_hash };
@@ -336,9 +384,10 @@ static chain::transaction validate_merkle_root_funding(
     return { 1u, inputs{ in }, outputs{ { validate_subsidy, pay } }, 0u };
 }
 
-// Stateless signature of leaf spend, with any non-default sighash byte.
-static data_chunk validate_endorse(const chain::script& leaf, uint8_t version,
-    uint8_t sighash_flags, uint32_t rules)
+// Signature hash of leaf spend.
+static bool validate_sighash(hash_digest& out, const chain::script& leaf,
+    uint8_t version, uint8_t sighash_flags, uint32_t rules,
+    chain::key_version key)
 {
     using namespace chain;
     const auto funding = validate_merkle_root_funding(leaf, version);
@@ -349,13 +398,20 @@ static data_chunk validate_endorse(const chain::script& leaf, uint8_t version,
     const transaction tx{ 1u, inputs{ in }, outs, 0u };
     const auto& ins = *tx.inputs_ptr();
     ins.front()->prevout = funding.outputs_ptr()->front();
+    const auto leaf_hash = to_shared(taproot::leaf_hash(version, leaf));
+    return tx.signature_hash(out, ins.begin(), leaf, validate_subsidy,
+        leaf_hash, script_version::merkle_root, sighash_flags, rules, key);
+}
 
+// Stateless signature of leaf spend, with any non-default sighash byte.
+static data_chunk validate_endorse(const chain::script& leaf, uint8_t version,
+    uint8_t sighash_flags, uint32_t rules)
+{
+    using namespace chain;
     hash_digest hash{};
     shrincs128::stateless_t signature{};
     const auto& secret = validate_shrincs_secret;
-    const auto leaf_hash = to_shared(taproot::leaf_hash(version, leaf));
-    if (!tx.signature_hash(hash, ins.begin(), leaf, validate_subsidy,
-            leaf_hash, script_version::merkle_root, sighash_flags, rules,
+    if (!validate_sighash(hash, leaf, version, sighash_flags, rules,
             key_version::shrincs) ||
         !shrincs128::sign(signature, secret, shrincs128::to_public(secret),
             hash, shrincs_tapscript_context))
@@ -381,6 +437,43 @@ static const data_chunk& validate_hashcover_endorsement()
     static const auto instance = validate_endorse(validate_hashcover_leaf(),
         chain::tapscript_version, chain::coverage::hash_default,
         validate_hashcover_rules);
+
+    return instance;
+}
+
+// P-521 signature of leaf spend, with any non-default sighash byte.
+static data_chunk validate_p521_endorse(const chain::script& leaf,
+    uint8_t version, uint8_t sighash_flags, uint32_t rules)
+{
+    using namespace chain;
+    hash_digest hash{};
+    secp521r1_schnorr::signature_t signature{};
+    if (!validate_sighash(hash, leaf, version, sighash_flags, rules,
+            key_version::p521) ||
+        !secp521r1_schnorr::sign(signature, validate_p521_secret, hash,
+            secp521r1_schnorr::auxiliary_t{}))
+        return {};
+
+    if (sighash_flags == coverage::hash_default)
+        return to_chunk(signature);
+
+    return build_chunk({ signature, data_chunk{ sighash_flags } });
+}
+
+static const data_chunk& validate_p521_endorsement()
+{
+    static const auto instance = validate_p521_endorse(validate_p521_leaf(),
+        chain::tapscript_version, chain::coverage::hash_default,
+        validate_p521_rules);
+
+    return instance;
+}
+
+static const data_chunk& validate_p521_csmux_endorsement()
+{
+    static const auto instance = validate_p521_endorse(
+        validate_p521_csmux_leaf(), chain::csmux_leaf_version,
+        chain::coverage::hash_all, validate_p521_csmux_rules);
 
     return instance;
 }
@@ -492,6 +585,50 @@ static const chain::blocks& validate_hashcover_invalid_chain()
         endorsement.at(zero) = bit_not(endorsement.at(zero));
         return validate_merkle_root_chain(endorsement,
             validate_hashcover_leaf(), chain::tapscript_version);
+    }();
+
+    return instance;
+}
+
+static const chain::blocks& validate_p521_chain()
+{
+    static const auto instance = validate_merkle_root_chain(
+        validate_p521_endorsement(), validate_p521_leaf(),
+        chain::tapscript_version);
+
+    return instance;
+}
+
+static const chain::blocks& validate_p521_invalid_chain()
+{
+    static const auto instance = []()
+    {
+        auto endorsement = validate_p521_endorsement();
+        endorsement.back() = bit_not(endorsement.back());
+        return validate_merkle_root_chain(endorsement, validate_p521_leaf(),
+            chain::tapscript_version);
+    }();
+
+    return instance;
+}
+
+static const chain::blocks& validate_p521_csmux_chain()
+{
+    static const auto instance = validate_merkle_root_chain(
+        validate_p521_csmux_endorsement(), validate_p521_csmux_leaf(),
+        chain::csmux_leaf_version);
+
+    return instance;
+}
+
+static const chain::blocks& validate_p521_csmux_invalid_chain()
+{
+    static const auto instance = []()
+    {
+        auto endorsement = validate_p521_csmux_endorsement();
+        endorsement.at(one) = bit_not(endorsement.at(one));
+        return validate_merkle_root_chain(endorsement,
+            validate_p521_csmux_leaf(), chain::csmux_leaf_version);
     }();
 
     return instance;
@@ -689,6 +826,42 @@ static bool validate_hashcover_inactive_candidates(node::query& query)
     return validate_flagged_candidates(query,
         validate_hashcover_invalid_chain(),
         validate_taproot_rules | chain::flags::bip360_rule);
+}
+
+static bool validate_p521_candidates(node::query& query)
+{
+    return validate_flagged_candidates(query, validate_p521_chain(),
+        validate_p521_rules);
+}
+
+static bool validate_p521_invalid_candidates(node::query& query)
+{
+    return validate_flagged_candidates(query, validate_p521_invalid_chain(),
+        validate_p521_rules);
+}
+
+static bool validate_p521_inactive_candidates(node::query& query)
+{
+    return validate_flagged_candidates(query, validate_p521_invalid_chain(),
+        validate_taproot_rules | chain::flags::bip360_rule);
+}
+
+static bool validate_p521_csmux_candidates(node::query& query)
+{
+    return validate_flagged_candidates(query, validate_p521_csmux_chain(),
+        validate_p521_csmux_rules);
+}
+
+static bool validate_p521_csmux_invalid_candidates(node::query& query)
+{
+    return validate_flagged_candidates(query,
+        validate_p521_csmux_invalid_chain(), validate_p521_csmux_rules);
+}
+
+static bool validate_p521_csmux_inactive_candidates(node::query& query)
+{
+    return validate_flagged_candidates(query,
+        validate_p521_csmux_invalid_chain(), validate_shrincs_rules);
 }
 
 static bool validate_silent_candidates(node::query& query)
@@ -1108,6 +1281,66 @@ struct validate_hashcover_inactive_fixture
     }
 };
 
+struct validate_p521_fixture
+  : validate_setup_fixture
+{
+    validate_p521_fixture()
+      : validate_setup_fixture(validate_p521_candidates,
+            validate_uncheckpointed)
+    {
+    }
+};
+
+struct validate_p521_invalid_fixture
+  : validate_setup_fixture
+{
+    validate_p521_invalid_fixture()
+      : validate_setup_fixture(validate_p521_invalid_candidates,
+            validate_uncheckpointed)
+    {
+    }
+};
+
+struct validate_p521_inactive_fixture
+  : validate_setup_fixture
+{
+    validate_p521_inactive_fixture()
+      : validate_setup_fixture(validate_p521_inactive_candidates,
+            validate_uncheckpointed)
+    {
+    }
+};
+
+struct validate_p521_csmux_fixture
+  : validate_setup_fixture
+{
+    validate_p521_csmux_fixture()
+      : validate_setup_fixture(validate_p521_csmux_candidates,
+            validate_uncheckpointed)
+    {
+    }
+};
+
+struct validate_p521_csmux_invalid_fixture
+  : validate_setup_fixture
+{
+    validate_p521_csmux_invalid_fixture()
+      : validate_setup_fixture(validate_p521_csmux_invalid_candidates,
+            validate_uncheckpointed)
+    {
+    }
+};
+
+struct validate_p521_csmux_inactive_fixture
+  : validate_setup_fixture
+{
+    validate_p521_csmux_inactive_fixture()
+      : validate_setup_fixture(validate_p521_csmux_inactive_candidates,
+            validate_uncheckpointed)
+    {
+    }
+};
+
 struct validate_scanned_fixture
   : validate_setup_fixture
 {
@@ -1368,6 +1601,40 @@ BC_FIXTURE_TEST_CASE(chaser_validate__start__hashcover_inactive_invalid_hashcove
 {
     BC_REQUIRE(confirmed(101));
     BC_REQUIRE(stated(validate_hashcover_invalid_chain().back(), database::is_confirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__bip360_p521_spend__confirmed, validate_p521_fixture)
+{
+    BC_REQUIRE(confirmed(101));
+    BC_REQUIRE(stated(validate_p521_chain().back(), database::is_confirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__bip360_invalid_p521_spend__unconfirmable, validate_p521_invalid_fixture)
+{
+    BC_REQUIRE(stated(validate_p521_invalid_chain().back(), database::is_unconfirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__p521_inactive_invalid_p521_spend__confirmed, validate_p521_inactive_fixture)
+{
+    BC_REQUIRE(confirmed(101));
+    BC_REQUIRE(stated(validate_p521_invalid_chain().back(), database::is_confirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__bip360_p521_csmux_spend__confirmed, validate_p521_csmux_fixture)
+{
+    BC_REQUIRE(confirmed(101));
+    BC_REQUIRE(stated(validate_p521_csmux_chain().back(), database::is_confirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__bip360_invalid_p521_csmux_spend__unconfirmable, validate_p521_csmux_invalid_fixture)
+{
+    BC_REQUIRE(stated(validate_p521_csmux_invalid_chain().back(), database::is_unconfirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__start__p521_inactive_invalid_p521_csmux_spend__confirmed, validate_p521_csmux_inactive_fixture)
+{
+    BC_REQUIRE(confirmed(101));
+    BC_REQUIRE(stated(validate_p521_csmux_invalid_chain().back(), database::is_confirmable));
 }
 
 BC_FIXTURE_TEST_CASE(chaser_validate__process_batch__residual_commit_during_drain__drained, validate_noncandidates_fixture)
