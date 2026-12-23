@@ -57,61 +57,57 @@ code chaser_validate::start_batch() NOEXCEPT
 
 void chaser_validate::process_batch(bool residual) NOEXCEPT
 {
-    // Cheap pre-test, retested in critical section.
-    if (closed() || !is_mature(residual))
-        return;
-
-    // Claim the drain (at most one, losers rely on the winner).
-    if (draining_.exchange(true))
-        return;
-
-    // Retest under claim, another drain may have just emptied bank. Losers
-    // commit before testing, so retest after each drain observes commits that
-    // lost claim during it.
     while (!closed() && is_mature(residual || is_residual()))
     {
-        // Admit arriving commits to the other bank (changed only under claim).
-        const auto bank = bank_.load();
-        bank_.store(!bank);
+        // Claim the drain (at most one, losers rely on the winner).
+        if (draining_.exchange(true))
+            return;
 
-        // Wait for in-flight commits to bank to complete or abandon on close.
-        // Bounded: writer epoch spans only per-block slab commit, and arriving
-        // commits go to other bank.
-        while (is_nonzero(writers_.at(to_int<size_t>(bank)).load()))
+        while (!closed() && is_mature(residual || is_residual()))
         {
-            if (closed())
+            // Admit arriving commits to the other bank (changed under claim).
+            const auto bank = bank_.load();
+            bank_.store(!bank);
+
+            // Wait for in-flight commits to the bank to complete or abandon
+            // on close. Bounded: the writer epoch spans only the per-block
+            // slab commit, and arriving commits go to the other bank.
+            while (is_nonzero(writers_.at(to_int<size_t>(bank)).load()))
+            {
+                if (closed())
+                {
+                    draining_.store(false);
+                    return;
+                }
+
+                std::this_thread::yield();
+            }
+
+            // Bank is now quiescent (no writers admitted, none in flight).
+            // ================================================================
+
+            const auto ec = do_process_batch(bank, false);
+            if (ec == network::error::operation_canceled)
             {
                 draining_.store(false);
                 return;
             }
 
-            std::this_thread::yield();
+            if (ec)
+            {
+                draining_.store(false);
+                fault(ec);
+                return;
+            }
+
+            // ================================================================
+
+            // Log only when batch executes (non-verbose).
+            log_captures();
         }
 
-        // Bank is now quiescent (no writers admitted, none in flight).
-        // ====================================================================
-
-        const auto ec = do_process_batch(bank, false);
-        if (ec == network::error::operation_canceled)
-        {
-            draining_.store(false);
-            return;
-        }
-
-        if (ec)
-        {
-            draining_.store(false);
-            fault(ec);
-            return;
-        }
-
-        // ====================================================================
-
-        // Log only when batch executes (non-verbose).
-        log_captures();
+        draining_.store(false);
     }
-
-    draining_.store(false);
 }
 
 // Guarded by the drain claim (or single-threaded at startup).
@@ -333,56 +329,53 @@ code chaser_validate::start_silent_batch() NOEXCEPT
 
 void chaser_validate::process_silent_batch(bool residual) NOEXCEPT
 {
-    // Cheap pre-test, retested in critical section.
-    if (closed() || !is_silent_mature(residual))
-        return;
-
-    // Claim the drain (at most one, losers rely on the winner).
-    if (silent_draining_.exchange(true))
-        return;
-
-    // Retest under claim, another drain may have just emptied bank. Losers
-    // commit before testing, so retest after each drain observes commits that
-    // lost claim during it.
     while (!closed() && is_silent_mature(residual || is_residual()))
     {
-        // Admit arriving commits to the other bank (changed only under claim).
-        const auto bank = silent_bank_.load();
-        silent_bank_.store(!bank);
+        // Claim the drain (at most one, losers rely on the winner).
+        if (silent_draining_.exchange(true))
+            return;
 
-        // Wait for in-flight commits to bank to complete or abandon on close.
-        while (is_nonzero(silent_writers_.at(to_int<size_t>(bank)).load()))
+        while (!closed() && is_silent_mature(residual || is_residual()))
         {
-            if (closed())
+            // Admit arriving commits to the other bank (changed under claim).
+            const auto bank = silent_bank_.load();
+            silent_bank_.store(!bank);
+
+            // Wait for in-flight commits to the bank to complete or abandon
+            // on close.
+            while (is_nonzero(silent_writers_.at(to_int<size_t>(bank)).load()))
+            {
+                if (closed())
+                {
+                    silent_draining_.store(false);
+                    return;
+                }
+
+                std::this_thread::yield();
+            }
+
+            // Bank is now quiescent (no writers admitted, none in flight).
+            // ================================================================
+
+            const auto ec = do_process_silent_batch(bank);
+            if (ec == network::error::operation_canceled)
             {
                 silent_draining_.store(false);
                 return;
             }
 
-            std::this_thread::yield();
+            if (ec)
+            {
+                silent_draining_.store(false);
+                fault(ec);
+                return;
+            }
+
+            // ================================================================
         }
 
-        // Bank is now quiescent (no writers admitted, none in flight).
-        // ====================================================================
-
-        const auto ec = do_process_silent_batch(bank);
-        if (ec == network::error::operation_canceled)
-        {
-            silent_draining_.store(false);
-            return;
-        }
-
-        if (ec)
-        {
-            silent_draining_.store(false);
-            fault(ec);
-            return;
-        }
-
-        // ====================================================================
+        silent_draining_.store(false);
     }
-
-    silent_draining_.store(false);
 }
 
 // Guarded by the drain claim (or single-threaded at startup).
