@@ -265,6 +265,13 @@ void chaser_transaction::do_validated(const submission_ptr& set) NOEXCEPT
 
             pass_over(*set, index, ec);
             ec = restore(*set);
+            if (ec)
+            {
+                complete(set, ec, index);
+                return;
+            }
+
+            continue;
         }
 
         if (ec)
@@ -273,11 +280,25 @@ void chaser_transaction::do_validated(const submission_ptr& set) NOEXCEPT
             return;
         }
 
+        auto rest = ungrouped;
+        if (!covered)
+        {
+            ec = divide(covered, rest, *set, index, false);
+            if (ec)
+            {
+                complete(set, ec, index);
+                return;
+            }
+        }
+
         if (!covered)
             continue;
 
         size_t at{};
         ec = clear(at, *set, set->first);
+        if (!ec)
+            ec = settle(*set, rest);
+
         if (ec)
         {
             complete(set, ec, at);
@@ -534,6 +555,146 @@ code chaser_transaction::extend(bool& covered, submission& set,
 
     if (covered)
         fire_span(events::pool_coverage_usecs, start);
+
+    return error::success;
+}
+
+// private
+// Tx with running ancestors is grouped apart if covered (unless whole, not if
+// they are all of its group). Attempts of set are no more than its txs.
+code chaser_transaction::divide(bool& covered, size_t& rest, submission& set,
+    size_t index, bool whole) NOEXCEPT
+{
+    covered = false;
+    rest = ungrouped;
+    if (set.attempts == set.txs->size())
+        return error::success;
+
+    const auto& graph = set.graph;
+    const auto group = set.groups.at(index);
+    std::vector<bool> apart(set.candidates.size());
+    std::vector<size_t> pending{};
+    const auto add = [&](const hash_digest& hash) NOEXCEPT
+    {
+        const auto it = graph.positions.find(hash);
+        if (it == graph.positions.end())
+            return;
+
+        const auto at = possible_wide_cast<size_t>(floored_subtract(
+            it->second, graph.table_rows));
+        if (apart.at(at) || set.given.at(set.candidates.at(at)))
+            return;
+
+        apart.at(at) = true;
+        pending.push_back(at);
+    };
+
+    // Candidates are in order of tx.
+    const auto self = std::ranges::lower_bound(set.candidates, index);
+    pending.push_back(to_unsigned(std::distance(set.candidates.begin(),
+        self)));
+    apart.at(pending.back()) = true;
+    while (!pending.empty())
+    {
+        const auto& tx = *set.txs->at(set.candidates.at(pending.back()));
+        pending.pop_back();
+        for (const auto& in: *tx.inputs_ptr())
+            add(in->point().hash());
+    }
+
+    size_t grouped{};
+    std::vector<size_t> given{}, measured{};
+    for (size_t at{}; at < set.candidates.size(); ++at)
+    {
+        const auto tx_index = set.candidates.at(at);
+        if (set.given.at(tx_index))
+            given.push_back(at);
+        else if (apart.at(at))
+            measured.push_back(at);
+
+        if (!set.given.at(tx_index) && set.groups.at(tx_index) == group)
+            ++grouped;
+    }
+
+    if (!whole && measured.size() == grouped)
+        return error::success;
+
+    ++set.attempts;
+    auto& query = archive();
+    const auto start = now();
+    const auto ec = query.pool.get_pool_coverage(covered, graph, given,
+        measured, node_settings().pool.minimum_fee_rate_(), block_limit());
+
+    report(pool_scan::coverage, start);
+    if (ec == database::error::pool_limit)
+    {
+        LOGP("Pool limit ["
+            << encode_hash(set.txs->at(index)->get_hash(false)) << "] "
+            << describe_limit(query, graph, measured, block_limit()));
+        return error::success;
+    }
+
+    if (ec)
+        return fault(ec);
+
+    if (!covered)
+        return error::success;
+
+    // Group is named by its first tx.
+    fire_span(events::pool_coverage_usecs, start);
+    set.first = set.candidates.at(measured.front());
+    for (size_t at{}; at < set.candidates.size(); ++at)
+    {
+        const auto tx_index = set.candidates.at(at);
+        if (set.given.at(tx_index))
+            continue;
+
+        if (apart.at(at))
+        {
+            set.groups.at(tx_index) = set.first;
+            continue;
+        }
+
+        if (set.groups.at(tx_index) != group)
+            continue;
+
+        if (rest == ungrouped)
+            rest = tx_index;
+
+        set.groups.at(tx_index) = rest;
+    }
+
+    return error::success;
+}
+
+// private
+// Each running tx of group is cleared with running ancestors if covered.
+code chaser_transaction::settle(submission& set, size_t group) NOEXCEPT
+{
+    for (auto changed = true; changed && group != ungrouped;)
+    {
+        changed = false;
+        for (auto index = group; !changed && index < set.txs->size(); ++index)
+        {
+            if (set.groups.at(index) != group)
+                continue;
+
+            bool covered{};
+            auto rest = ungrouped;
+            if (const auto ec = divide(covered, rest, set, index, true))
+                return ec;
+
+            if (!covered)
+                continue;
+
+            size_t at{};
+            if (const auto ec = clear(at, set, set.first))
+                return ec;
+
+            group = rest;
+            changed = true;
+        }
+    }
 
     return error::success;
 }

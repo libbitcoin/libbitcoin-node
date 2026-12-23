@@ -219,12 +219,33 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__relay__parent_held__child_relayed_on_su
     BC_REQUIRE(recorded(child_events) == second);
 }
 
-// The sibling pays 1,000, short 5,100, which draws all of the fan's surplus.
+// Sibling pays 1,300, short 4,800, which draws all but 100 of the fan's surplus.
 BC_FIXTURE_TEST_CASE(chaser_transaction__relay__sibling_held__child_not_relayed, chaser_transaction_pooling_setup_fixture)
+{
+    const auto high = fan(44'000, 2);
+    const auto sibling = spend_at(high->hash(false), 1, 42'700);
+    const auto low = spend_at(high->hash(false), 0, 39'000);
+    const relayed second{ { sibling->hash(false), 0b01 } };
+    const auto slot = reserve_relaying();
+    node_.set_relay_rate(slot, 100'000);
+    BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
+
+    const auto sibling_events = record();
+    BC_REQUIRE_EQUAL(submit(package({ sibling })).first, node::error::success);
+    BC_REQUIRE(recorded(sibling_events) == second);
+
+    const auto child_events = record();
+    BC_REQUIRE_EQUAL(submit(package({ low })).first, node::error::success);
+    BC_REQUIRE(recorded(child_events).empty());
+}
+
+// Sibling pays 1,000, short 5,100, over the fan's surplus, so is held uncovered and draws nothing.
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__sibling_held_uncovered__child_relayed, chaser_transaction_pooling_setup_fixture)
 {
     const auto high = fan(44'000, 2);
     const auto sibling = spend_at(high->hash(false), 1, 43'000);
     const auto low = spend_at(high->hash(false), 0, 39'000);
+    const relayed third{ { low->hash(false), 0b01 } };
     const auto slot = reserve_relaying();
     node_.set_relay_rate(slot, 100'000);
     BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
@@ -236,7 +257,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__relay__sibling_held__child_not_relayed,
 
     const auto child_events = record();
     BC_REQUIRE_EQUAL(submit(package({ low })).first, node::error::success);
-    BC_REQUIRE(recorded(child_events).empty());
+    BC_REQUIRE(recorded(child_events) == third);
 }
 
 // The sibling is pooled but not held by the peer, so draws nothing from it.

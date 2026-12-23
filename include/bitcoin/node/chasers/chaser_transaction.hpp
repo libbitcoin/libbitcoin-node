@@ -314,6 +314,7 @@ private:
         uint64_t sigops{};
         size_t first{};
         size_t passed{};
+        size_t attempts{};
         bool cleared{};
         code failure{};
     };
@@ -347,6 +348,9 @@ private:
     void pass_over(submission& set, size_t index, const code& ec) NOEXCEPT;
     void count(submission& set, size_t index) const NOEXCEPT;
     code extend(bool& covered, submission& set, size_t index) NOEXCEPT;
+    code divide(bool& covered, size_t& rest, submission& set, size_t index,
+        bool whole) NOEXCEPT;
+    code settle(submission& set, size_t group) NOEXCEPT;
     code restore(submission& set) NOEXCEPT;
     code clear(size_t& at, submission& set, size_t group) NOEXCEPT;
 
@@ -505,6 +509,7 @@ private:
     estimate_state estimate_{};
     relay_state relay_{};
     submit_state submit_{};
+    query::pool_resolution resolution_{};
     uint64_t compactions_{};
     bool scanning_{};
 };

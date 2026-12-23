@@ -79,6 +79,72 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__build_template__child_of_losing_rival__
     BC_REQUIRE_EQUAL(links.front(), query_.to_tx(second->hash(false)));
 }
 
+// First of the brood (2,000) and its 70 children (400 each) outbid the rival (10,000).
+BC_FIXTURE_TEST_CASE(chaser_transaction__build_template__children_over_members_outbid_rival__parent_and_children, chaser_transaction_pooling_setup_fixture)
+{
+    const auto rival = spend(parent_value - 10'000);
+    const auto txs = brood(70, 1'400, 1'000);
+    const auto rival_result = submit(package({ rival }));
+    const auto result = submit(package(txs));
+    const auto [ec, height, links] = build_template();
+    BC_REQUIRE_EQUAL(rival_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(links.size(), 71u);
+    BC_REQUIRE_EQUAL(links.front(), query_.to_tx(txs.front()->hash(false)));
+}
+
+// Rival (40,000) outbids the first of the brood (2,000) and its 70 children (400 each).
+BC_FIXTURE_TEST_CASE(chaser_transaction__build_template__rival_outbids_children_over_members__rival_only, chaser_transaction_pooling_setup_fixture)
+{
+    const auto rival = spend(parent_value - 40'000);
+    const auto txs = brood(70, 1'400, 1'000);
+    const auto rival_result = submit(package({ rival }));
+    const auto result = submit(package(txs));
+    const auto [ec, height, links] = build_template();
+    BC_REQUIRE_EQUAL(rival_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(links.size(), 1u);
+    BC_REQUIRE_EQUAL(links.front(), query_.to_tx(rival->hash(false)));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__build_template__children_over_members_built_again__same, chaser_transaction_pooling_setup_fixture)
+{
+    const auto rival = spend(parent_value - 10'000);
+    const auto txs = brood(70, 1'400, 1'000);
+    const auto rival_result = submit(package({ rival }));
+    const auto result = submit(package(txs));
+    const auto first = build_template();
+    const auto [ec, height, links] = build_template();
+    BC_REQUIRE_EQUAL(rival_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(links.size(), 71u);
+    BC_REQUIRE_EQUAL(links, std::get<2>(first));
+}
+
+// Child of the rival (25,000) is pooled after a template, so the rival and its child (35,000) outbid the brood (30,000).
+BC_FIXTURE_TEST_CASE(chaser_transaction__build_template__children_over_members_rival_child_pooled__rival_and_child, chaser_transaction_pooling_setup_fixture)
+{
+    const auto rival = spend(parent_value - 10'000);
+    const auto child = spend(rival->hash(false), parent_value - 35'000);
+    const auto txs = brood(70, 1'400, 1'000);
+    const auto rival_result = submit(package({ rival }));
+    const auto result = submit(package(txs));
+    const auto first = build_template();
+    const auto child_result = submit(package({ child }));
+    const auto [ec, height, links] = build_template();
+    BC_REQUIRE_EQUAL(rival_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(child_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(std::get<2>(first).size(), 71u);
+    BC_REQUIRE_EQUAL(links.size(), 2u);
+    BC_REQUIRE_EQUAL(links.front(), query_.to_tx(rival->hash(false)));
+    BC_REQUIRE_EQUAL(links.back(), query_.to_tx(child->hash(false)));
+}
+
 BC_FIXTURE_TEST_CASE(chaser_transaction__build_template__reduced__links_leaves_fees_and_no_details, chaser_transaction_pooling_setup_fixture)
 {
     const auto first = spend(parent_value - 300u);
@@ -278,6 +344,53 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_txs__rivals_without_con
     BC_REQUIRE_EQUAL(second_result.first, node::error::success);
     BC_REQUIRE_EQUAL(ec, database::error::success);
     BC_REQUIRE_EQUAL(links, database::tx_links{ second_link.value });
+}
+
+// First of the brood (2,000) and its 70 children (400 each) outbid the rival (10,000).
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_txs__children_over_members_outbid_rival__parent_and_children, chaser_transaction_pooling_setup_fixture)
+{
+    const auto rival = spend(parent_value - 10'000);
+    const auto txs = brood(70, 1'400, 1'000);
+    const auto rival_result = submit(package({ rival }));
+    const auto result = submit(package(txs));
+    const auto [ec, links] = get_confirmable_txs(false);
+    BC_REQUIRE_EQUAL(rival_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(links.size(), 71u);
+    BC_REQUIRE_EQUAL(links.front(), query_.to_tx(txs.front()->hash(false)).value);
+}
+
+// Rival (40,000) outbids the first of the brood (2,000) and its 70 children (400 each).
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_txs__rival_outbids_children_over_members__rival_only, chaser_transaction_pooling_setup_fixture)
+{
+    const auto rival = spend(parent_value - 40'000);
+    const auto txs = brood(70, 1'400, 1'000);
+    const auto rival_result = submit(package({ rival }));
+    const auto result = submit(package(txs));
+    const auto rival_link = query_.to_tx(rival->hash(false));
+    const auto [ec, links] = get_confirmable_txs(false);
+    BC_REQUIRE_EQUAL(rival_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE_EQUAL(links, database::tx_links{ rival_link.value });
+}
+
+// First of the brood (2,000) and its 70 children (400 each) outbid the rival (10,000).
+BC_FIXTURE_TEST_CASE(chaser_transaction__get_pool_states__children_over_members_outbid_rival__rival_unconfirmable, chaser_transaction_pooling_setup_fixture)
+{
+    const auto rival = spend(parent_value - 10'000);
+    const auto txs = brood(70, 1'400, 1'000);
+    const auto rival_result = submit(package({ rival }));
+    const auto result = submit(package(txs));
+    const auto rival_link = query_.to_tx(rival->hash(false));
+    const auto first_link = query_.to_tx(txs.front()->hash(false));
+    const auto [ec, states] = get_pool_states({ rival_link.value, first_link.value }, false);
+    BC_REQUIRE_EQUAL(rival_result.first, node::error::success);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE_EQUAL(ec, database::error::success);
+    BC_REQUIRE(states.at(rival_link.value).state == database::tx_state::unconfirmable);
+    BC_REQUIRE(states.at(first_link.value).state == database::tx_state::confirmable);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__get_confirmable_fees__rivals_without_conflicts__higher_fee, chaser_transaction_pooling_setup_fixture)

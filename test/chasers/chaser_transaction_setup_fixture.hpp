@@ -118,6 +118,41 @@ inline chain::transaction::cptr spend_relative(const hash_digest& hash,
     });
 }
 
+// Spend of parent to count outputs of value, then spend of each to child value.
+inline chain::transaction_cptrs brood(uint32_t count, uint64_t value,
+    uint64_t child) NOEXCEPT
+{
+    const chain::point point{ parent().hash(false), 0u };
+    const chain::operations ops{ { chain::opcode::push_positive_1 } };
+    const chain::script spendable{ ops };
+    chain::transaction_cptrs out
+    {
+        std::make_shared<const chain::transaction>(chain::transaction
+        {
+            1u,
+            chain::inputs{ { point, chain::script{}, max_uint32 } },
+            chain::outputs(count, chain::output{ value, spendable }),
+            0u
+        })
+    };
+
+    const auto hash = out.front()->hash(false);
+    for (uint32_t index{}; index < count; ++index)
+    {
+        const chain::point spent{ hash, index };
+        out.push_back(std::make_shared<const chain::transaction>(
+            chain::transaction
+            {
+                1u,
+                chain::inputs{ { spent, chain::script{}, max_uint32 } },
+                chain::outputs{ { child, spendable } },
+                0u
+            }));
+    }
+
+    return out;
+}
+
 // A tx with an output of one push, two of which are not storable as a block.
 inline const chain::transaction& large_transaction() NOEXCEPT
 {
@@ -1256,7 +1291,7 @@ struct chaser_transaction_limit_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.database.maximum_outcomes = 1;
+            config.database.maximum_outcomes = 3;
         })
     {
     }

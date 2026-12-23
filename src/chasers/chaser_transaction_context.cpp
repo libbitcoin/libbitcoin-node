@@ -231,6 +231,7 @@ void chaser_transaction::do_compact() NOEXCEPT
 
     relay_.marks = std::move(marks);
     estimate_.estimating = false;
+    resolution_ = {};
     ++compactions_;
     context_.due = true;
     fire(events::pool_rows, query.pool_records());
