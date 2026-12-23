@@ -289,6 +289,7 @@ bool chaser_transaction::relay(const database::tx_links& links,
         bit_or(slots, sender), relay_.marks, relay_.rates, block_limit()))
         return false;
 
+    chases::relay::items txs{};
     for (size_t at{}; at < rows.size(); ++at)
     {
         const auto& row = rows.at(at);
@@ -301,12 +302,17 @@ bool chaser_transaction::relay(const database::tx_links& links,
             continue;
 
         mark = bit_or(mark, word);
-        const chases::relay event{ row.tx, word };
-        if (is_zero(key))
-            notify(error::success, event);
-        else
-            notify_one(key, error::success, event);
+        txs.push_back({ row.tx, word });
     }
+
+    if (txs.empty())
+        return true;
+
+    const chases::relay event{ to_shared(std::move(txs)) };
+    if (is_zero(key))
+        notify(error::success, event);
+    else
+        notify_one(key, error::success, event);
 
     return true;
 }
