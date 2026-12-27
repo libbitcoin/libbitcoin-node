@@ -559,10 +559,26 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__submit__rival_fan_children__short_child
     BC_REQUIRE(query_.is_pooled(query_.to_tx(paid->hash(false))));
 }
 
-BC_FIXTURE_TEST_CASE(chaser_transaction__submit__unpaid_after_paid_sibling__insufficient_fee, chaser_transaction_fee_setup_fixture)
+// Sibling pays 906 over, which pays the unpaid child whole (94).
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit__unpaid_after_paid_sibling__paid_whole_by_sibling_archived, chaser_transaction_fee_setup_fixture)
 {
     const auto parent = fan(49'925, two);
     const auto paid = spend_at(parent->hash(false), 1, 48'925);
+    const auto unpaid = spend_at(parent->hash(false), 0, 49'925);
+    const auto pooled = submit(package({ parent }));
+    const auto first = submit(package({ paid }));
+    const auto second = submit(package({ unpaid }));
+    BC_REQUIRE_EQUAL(pooled.first, node::error::success);
+    BC_REQUIRE_EQUAL(first.first, node::error::success);
+    BC_REQUIRE_EQUAL(second.first, node::error::success);
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(unpaid->hash(false))));
+}
+
+// Sibling pays 20 over, which does not pay the unpaid child whole (94).
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit__unpaid_after_sibling_of_less_surplus__insufficient_fee, chaser_transaction_fee_setup_fixture)
+{
+    const auto parent = fan(49'925, two);
+    const auto paid = spend_at(parent->hash(false), 1, 49'811);
     const auto unpaid = spend_at(parent->hash(false), 0, 49'925);
     const auto pooled = submit(package({ parent }));
     const auto first = submit(package({ paid }));

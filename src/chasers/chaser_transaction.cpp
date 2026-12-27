@@ -93,7 +93,13 @@ void chaser_transaction::do_start() NOEXCEPT
     }
 
     if (!sweep())
+    {
         fault(error::transaction11);
+        return;
+    }
+
+    if (!renew())
+        fault(database::error::integrity);
 }
 
 void chaser_transaction::stopping(const code& ec) NOEXCEPT
@@ -197,9 +203,10 @@ void chaser_transaction::do_organized(header_t link) NOEXCEPT
 
     context_.top = link;
     ++generation_;
+    cover_.due = true;
     do_bump();
-    if (estimate_.seeded && context_.pool.height > estimate_.height &&
-        !arrive())
+    if (!renew() || (estimate_.seeded &&
+        context_.pool.height > estimate_.height && !arrive()))
     {
         fault(database::error::integrity);
         return;
@@ -241,13 +248,20 @@ void chaser_transaction::do_reorganized(header_t link) NOEXCEPT
     }
 
     context_.top = query.to_parent(link);
+    cover_.due = true;
     do_bump();
     if (!pooling_ || !repool(link))
         return;
 
     set_held(link);
     if (!sweep())
+    {
         fault(error::transaction22);
+        return;
+    }
+
+    if (!renew())
+        fault(database::error::integrity);
 }
 
 // utility

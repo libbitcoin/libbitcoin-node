@@ -22,6 +22,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <optional>
 #include <unordered_set>
 #include <bitcoin/node/chasers/chaser.hpp>
 #include <bitcoin/node/define.hpp>
@@ -310,8 +311,8 @@ private:
         std::vector<size_t> candidates{};
         std::vector<size_t> groups{};
         std::vector<bool> given{};
-        uint64_t weight{};
-        uint64_t sigops{};
+        system::pool::algorithm::change_t change{};
+        std::optional<system::pool::algorithm::kept_t> trial{};
         size_t first{};
         size_t passed{};
         size_t attempts{};
@@ -346,7 +347,8 @@ private:
     bool is_held(const system::chain::input& in) const NOEXCEPT;
     bool is_held(const database::tx_link& link) const NOEXCEPT;
     void pass_over(submission& set, size_t index, const code& ec) NOEXCEPT;
-    void count(submission& set, size_t index) const NOEXCEPT;
+    code measure(bool& covered, submission& set,
+        const std::vector<size_t>& measured) NOEXCEPT;
     code extend(bool& covered, submission& set, size_t index) NOEXCEPT;
     code divide(bool& covered, size_t& rest, submission& set, size_t index,
         bool whole) NOEXCEPT;
@@ -421,6 +423,9 @@ private:
     // Sweep the index by the pool context if due, false on store failure.
     bool sweep() NOEXCEPT;
 
+    // Rows kept follow the index if due, false on store failure.
+    bool renew() NOEXCEPT;
+
     // Hold arrivals of the interval closed by block, false on store failure.
     bool arrive() NOEXCEPT;
 
@@ -487,6 +492,13 @@ private:
         submission_ptrs waiting{};
     };
 
+    // Pool rows kept as covered, and whether due to follow the index.
+    struct cover_state
+    {
+        system::pool::algorithm::kept_t kept{};
+        bool due{ true };
+    };
+
     // These are not thread safe.
     network::threadpool transaction_threadpool_;
     network::threadpool validation_threadpool_;
@@ -509,6 +521,7 @@ private:
     estimate_state estimate_{};
     relay_state relay_{};
     submit_state submit_{};
+    cover_state cover_{};
     query::pool_resolution resolution_{};
     uint64_t compactions_{};
     bool scanning_{};
