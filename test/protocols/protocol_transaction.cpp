@@ -45,19 +45,10 @@ protected:
     }
 };
 
-// The default backlog is below the size of the maximum inventory.
 struct announce_setup_fixture
   : p2p_setup_fixture
 {
     using decision = std::shared_ptr<const chases::relay::items>;
-
-    inline announce_setup_fixture()
-      : p2p_setup_fixture({}, [](configuration& config)
-        {
-            config.network.inbound.maximum_backlog = max_uint32;
-        })
-    {
-    }
 
     // The decision to relay count txs, of links from the first.
     static decision decide(size_t first, size_t count)
@@ -837,6 +828,7 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__relay_event__child_pays_for_paren
 BC_FIXTURE_TEST_CASE(protocol_transaction_out__do_announce__above_maximum_inventory__decision_not_split, announce_setup_fixture)
 {
     constexpr auto queued = sub1(peer::max_inventory);
+    constexpr auto last = add1(queued);
     announce(decide(0, queued), decide(queued, two));
     const auto connected = handshake();
     const auto first = peer::inventory::deserialize(peer::level::maximum_protocol, receive(peer::inventory::command));
@@ -847,7 +839,7 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__do_announce__above_maximum_invent
     BC_REQUIRE_EQUAL(first->items.size(), queued);
     BC_REQUIRE_EQUAL(second->items.size(), two);
     BC_REQUIRE(second->items.front().hash == announce_accessor::to_hash(queued));
-    BC_REQUIRE(second->items.back().hash == announce_accessor::to_hash(add1(queued)));
+    BC_REQUIRE(second->items.back().hash == announce_accessor::to_hash(last));
 }
 
 BC_FIXTURE_TEST_CASE(protocol_transaction_out__do_announce__maximum_inventory__one_inventory, announce_setup_fixture)
