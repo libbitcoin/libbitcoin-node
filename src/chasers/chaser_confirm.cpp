@@ -291,7 +291,6 @@ void chaser_confirm::organize(header_states& fork, const header_links& popped,
         }
         else if (database::is_validated(item.state))
         {
-            // False always sets a store fault (including for disk full).
             if (!confirm_block(item.link, height, popped, fork_point))
                 return;
         }
