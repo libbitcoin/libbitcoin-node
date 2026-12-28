@@ -958,6 +958,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__estimate__economical_after_compaction__
     const auto result = submit(package({ first, second, third }));
     const auto confirmed = !confirm(first).is_terminal();
     const auto current = bumped(3);
+    node_.compact_pool();
     const auto basic = estimate(1, node::estimate_mode::basic);
     const auto economical = estimate(1, node::estimate_mode::economical);
     BC_REQUIRE_EQUAL(result.first, node::error::success);

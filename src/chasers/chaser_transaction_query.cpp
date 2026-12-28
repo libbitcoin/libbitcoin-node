@@ -150,6 +150,14 @@ void chaser_transaction::build_successors(
     POST(do_build_successors, projection, count, std::move(handler));
 }
 
+void chaser_transaction::compact_pool() NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_compact);
+}
+
 void chaser_transaction::estimate(size_t target, estimate_mode mode,
     estimate_handler&& handler) NOEXCEPT
 {

@@ -521,6 +521,18 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__release_relay__reserved_again__marks_cl
     BC_REQUIRE(recorded(events) == expected);
 }
 
+// A block's dropped row is kept until compaction is requested.
+BC_FIXTURE_TEST_CASE(chaser_transaction__organized__compaction_not_requested__row_kept, chaser_transaction_compacting_setup_fixture)
+{
+    const auto confirmed = spend(parent_value - 1'000);
+    const auto held = spend(confirmed->hash(false), parent_value - 2'000);
+    BC_REQUIRE_EQUAL(submit(package({ confirmed, held })).first, node::error::success);
+    BC_REQUIRE(!confirm(confirmed).is_terminal());
+    BC_REQUIRE(bumped(3));
+    BC_REQUIRE(!get_confirmable_txs().first);
+    BC_REQUIRE_EQUAL(query_.pool_records(), 2u);
+}
+
 // A compaction renumbers the kept row, which keeps its mark.
 BC_FIXTURE_TEST_CASE(chaser_transaction__compact__held_child_renumbered__not_swept, chaser_transaction_compacting_setup_fixture)
 {
@@ -533,6 +545,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__compact__held_child_renumbered__not_swe
     BC_REQUIRE_EQUAL(query_.pool.to_pool_row(query_.to_tx(held->hash(false))).value, 1u);
     BC_REQUIRE(!confirm(confirmed).is_terminal());
     BC_REQUIRE(bumped(3));
+    node_.compact_pool();
 
     const auto events = record();
     node_.set_relay_rate(slot, 10'000);
@@ -554,6 +567,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__compact__unheld_child_renumbered__swept
     node_.set_relayed(slot, { query_.to_tx(confirmed->hash(false)) });
     BC_REQUIRE(!confirm(confirmed).is_terminal());
     BC_REQUIRE(bumped(3));
+    node_.compact_pool();
 
     const auto events = record();
     node_.set_relay_rate(slot, 10'000);
@@ -574,6 +588,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__compact__all_dropped__marks_cleared, ch
     node_.set_relayed(slot, { query_.to_tx(confirmed->hash(false)) });
     BC_REQUIRE(!confirm(confirmed).is_terminal());
     BC_REQUIRE(bumped(3));
+    node_.compact_pool();
     BC_REQUIRE_EQUAL(submit(package({ fresh })).first, node::error::success);
     BC_REQUIRE_EQUAL(query_.pool_records(), 1u);
     BC_REQUIRE_EQUAL(query_.pool.to_pool_row(query_.to_tx(fresh->hash(false))).value, 0u);

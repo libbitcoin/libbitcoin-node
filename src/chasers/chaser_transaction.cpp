@@ -209,11 +209,7 @@ void chaser_transaction::do_organized(header_t link) NOEXCEPT
         context_.pool.height > estimate_.height && !arrive()))
     {
         fault(database::error::integrity);
-        return;
     }
-
-    // Compaction is queued behind work pending on the strand.
-    POST(do_compact);
 }
 
 // Block organized before announced, so its transition has been applied.

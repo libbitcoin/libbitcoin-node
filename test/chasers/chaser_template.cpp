@@ -436,7 +436,7 @@ struct chaser_template_setup_fixture
         });
     }
 
-    // Notify of a block, returning once the pool has compacted its rigs.
+    // Notify of a settled block, returning once rigs are compacted.
     void compact()
     {
         constexpr auto mask = bit_right<uint64_t>(events::rig_compaction_usecs);
@@ -452,15 +452,15 @@ struct chaser_template_setup_fixture
         });
 
         node_.notify(node::error::success,
-            node::chases::organized{ node::header_t{ 0 } });
+            node::chases::block_settled{ node::header_t{ 0 } });
         done->get_future().get();
     }
 
-    // Notify of a block, returning once the pool has handled it.
-    void organize()
+    // Notify of a settled block, returning once the pool has handled it.
+    void settle()
     {
         node_.notify(node::error::success,
-            node::chases::organized{ node::header_t{ 0 } });
+            node::chases::block_settled{ node::header_t{ 0 } });
 
         // The node has notified the pool once its next subscription is made.
         subscribe();
@@ -1066,7 +1066,7 @@ BC_FIXTURE_TEST_CASE(chaser_template__compact__shares_above_maximum__newest_kept
     const auto first = std::get<2>(enroll({ 1, 0, false, false }));
     credit(first, { 2, 0, false, false });
     credit(first, { 3, 0, false, false });
-    organize();
+    settle();
     const auto links = shares(first);
     BC_REQUIRE_EQUAL(links.size(), 2u);
     BC_REQUIRE_EQUAL(share(links.front()).target, 3u);
@@ -1077,7 +1077,7 @@ BC_FIXTURE_TEST_CASE(chaser_template__compact__first_block_of_interval__rows_kep
 {
     const auto link = std::get<1>(enroll());
     drop({ link });
-    organize();
+    settle();
     BC_REQUIRE_EQUAL(query_.rig_records(), 1u);
     BC_REQUIRE_EQUAL(query_.share_records(), 1u);
 }
@@ -1086,8 +1086,8 @@ BC_FIXTURE_TEST_CASE(chaser_template__compact__last_block_of_interval__rows_drop
 {
     const auto link = std::get<1>(enroll());
     drop({ link });
-    organize();
-    organize();
+    settle();
+    settle();
     BC_REQUIRE_EQUAL(query_.rig_records(), 0u);
     BC_REQUIRE_EQUAL(query_.share_records(), 0u);
 }
@@ -1096,7 +1096,7 @@ BC_FIXTURE_TEST_CASE(chaser_template__compact__zero_interval__rows_kept, chaser_
 {
     const auto link = std::get<1>(enroll());
     drop({ link });
-    organize();
+    settle();
     BC_REQUIRE_EQUAL(query_.rig_records(), 1u);
     BC_REQUIRE_EQUAL(query_.share_records(), 1u);
 }
@@ -1109,6 +1109,41 @@ BC_AUTO_TEST_CASE(chaser_template__demand_template__settled__template_built)
     const auto built = await(event);
     BC_REQUIRE(built);
     BC_REQUIRE_EQUAL(event.height, 2u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__block_settled__not_demanded__pool_compaction_requested)
+{
+    settle();
+    BC_REQUIRE_EQUAL(node_.compactions(), 1u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__block_settled__demanded__pool_compaction_requested_once_built)
+{
+    node_.demand_template(true);
+    node_.notify(node::error::success, node::chases::block_settled{ node::header_t{ 0 } });
+    node::chases::template_ event{};
+    const auto built = await(event);
+    tallied();
+    BC_REQUIRE(built);
+    BC_REQUIRE_EQUAL(node_.compactions(), 1u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__organized__not_settled__pool_compaction_not_requested)
+{
+    node_.notify(node::error::success, node::chases::organized{ node::header_t{ 0 } });
+    subscribe();
+    tallied();
+    BC_REQUIRE_EQUAL(node_.compactions(), 0u);
+}
+
+BC_AUTO_TEST_CASE(chaser_template__organized__not_settled__rig_rows_kept)
+{
+    const auto link = std::get<1>(enroll());
+    drop({ link });
+    node_.notify(node::error::success, node::chases::organized{ node::header_t{ 0 } });
+    subscribe();
+    tallied();
+    BC_REQUIRE_EQUAL(query_.rig_records(), 1u);
 }
 
 BC_AUTO_TEST_CASE(chaser_template__deregister_rigs__many__all_inactive)

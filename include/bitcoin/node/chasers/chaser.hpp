@@ -113,6 +113,9 @@ protected:
         const template_projection::ptr& projection, size_t count,
         successors_handler&& handler) NOEXCEPT;
 
+    /// Compact the pool of rows that cannot confirm.
+    virtual void request_compaction() NOEXCEPT;
+
     /// Organize a submitted header and archive its block (see full_node).
     virtual void organize_submitted(
         const system::chain::header::cptr& header,

@@ -46,6 +46,18 @@ public:
         return bound.get_future().get();
     }
 
+    /// Count of pool compactions requested (thread safe).
+    size_t compactions() const NOEXCEPT
+    {
+        return compactions_.load();
+    }
+
+    void compact_pool() NOEXCEPT override
+    {
+        ++compactions_;
+        full_node::compact_pool();
+    }
+
 protected:
     network::acceptor::ptr create_acceptor(
         const network::socket::context& context) NOEXCEPT override
@@ -56,6 +68,7 @@ protected:
 
 private:
     network::acceptor::ptr acceptor_{};
+    std::atomic<size_t> compactions_{};
 };
 
 // Runs real full node accepting on loopback, test acting as remote peer over

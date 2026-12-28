@@ -121,7 +121,7 @@ protected:
     /// The chain has moved, so the template held is not of its top.
     virtual void do_moved(bool settled) NOEXCEPT;
 
-    /// A block has been organized, so the rig tables are compacted by
+    /// A block has been settled, so the rig tables are compacted by
     /// interval.
     virtual void do_compact() NOEXCEPT;
 
@@ -202,6 +202,7 @@ private:
     size_t demand_{};
     bool building_{};
     bool extending_{};
+    bool settled_{};
     bool drained_{};
     bool stale_{};
     bool detailed_{};
@@ -209,7 +210,7 @@ private:
     std::set<database::rig_id> active_{};
     database::rig_id rigs_{};
     database::worker_id workers_{};
-    size_t organized_{};
+    size_t blocks_{};
     tally tally_{};
 };
 

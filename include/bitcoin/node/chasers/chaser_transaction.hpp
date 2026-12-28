@@ -80,6 +80,9 @@ public:
     virtual void build_successors(const template_projection::ptr& projection,
         size_t count, successors_handler&& handler) NOEXCEPT;
 
+    /// Compact the pool of rows that cannot confirm.
+    virtual void compact_pool() NOEXCEPT;
+
     /// Lowest rate (per virtual kilobyte) confirmed by the target block.
     void estimate(size_t target, estimate_mode mode,
         estimate_handler&& handler) NOEXCEPT override;
