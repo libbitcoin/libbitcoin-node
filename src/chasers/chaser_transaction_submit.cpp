@@ -458,7 +458,36 @@ code chaser_transaction::extend(bool& covered, submission& set,
         return database::error::pool_limit;
     }
 
+    // Tx of parents in the group refused of sums alone joins it, if not
+    // paying what that lacks.
+    std::vector<size_t> parents{};
+    auto lack = set.lack;
+    const auto rate = node_settings().pool.minimum_fee_rate_();
+    if (set.lacking != ungrouped &&
+        query.pool.get_pool_lack(lack, parents, set.graph, rate) &&
+        !parents.empty() && std::ranges::all_of(parents,
+            [&](size_t at) NOEXCEPT
+            {
+                return set.groups.at(set.candidates.at(at)) == set.lacking;
+            }))
+    {
+        set.chained = std::ranges::any_of(parents, [&](size_t at) NOEXCEPT
+        {
+            return set.candidates.at(at) == set.tail;
+        });
+
+        if (!set.chained)
+            set.tail = ungrouped;
+
+        set.lack = lack;
+        set.first = set.lacking;
+        set.groups.at(index) = set.lacking;
+        return error::success;
+    }
+
     // A package beyond bounds joins all running groups.
+    set.chained = false;
+    set.tail = ungrouped;
     std::vector<size_t> related{};
     const auto relating = query.pool.get_pool_related(related, set.graph,
         limit);
@@ -504,6 +533,8 @@ code chaser_transaction::extend(bool& covered, submission& set,
     if (covered)
         fire_span(events::pool_coverage_usecs, start);
 
+    set.lack = set.change.lack;
+    set.lacking = is_zero(set.lack.in) ? ungrouped : set.first;
     return error::success;
 }
 
@@ -517,6 +548,13 @@ code chaser_transaction::divide(bool& covered, size_t& rest, submission& set,
     rest = ungrouped;
     if (set.attempts == set.txs->size())
         return error::success;
+
+    // Group of tail is its running ancestors, so also those of tx spending it.
+    if (!whole && set.chained)
+    {
+        set.tail = index;
+        return error::success;
+    }
 
     const auto& graph = set.graph;
     const auto group = set.groups.at(index);
@@ -566,7 +604,10 @@ code chaser_transaction::divide(bool& covered, size_t& rest, submission& set,
     }
 
     if (!whole && measured.size() == grouped)
+    {
+        set.tail = index;
         return error::success;
+    }
 
     ++set.attempts;
     const auto start = now();
@@ -644,6 +685,9 @@ code chaser_transaction::restore(submission& set) NOEXCEPT
     const auto ctx = database::context::from(context_.pool);
     set.graph = {};
     set.candidates.clear();
+    set.lacking = ungrouped;
+    set.tail = ungrouped;
+    set.chained = false;
     for (size_t at{}; at < set.txs->size(); ++at)
     {
         const bool given = set.given.at(at);
@@ -723,6 +767,9 @@ code chaser_transaction::clear(size_t& at, submission& set,
         };
 
         for (auto& row: change.rows)
+            move(row);
+
+        for (auto& row: change.adjacent)
             move(row);
 
         for (auto& payments: change.payments)

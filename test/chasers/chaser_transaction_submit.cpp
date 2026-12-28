@@ -457,6 +457,59 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__submit__paying_child_then_unpaid__two_a
     BC_REQUIRE(!query_.is_tx(unpaid->hash(false)));
 }
 
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit__unpaid_chain_then_paying_child__all_archived, chaser_transaction_fee_setup_fixture)
+{
+    const auto parent = spend(parent_value);
+    const auto child = spend(parent->hash(false), parent_value);
+    const auto paying = spend(child->hash(false), parent_value - 1'000);
+    const auto result = submit(package({ parent, child, paying }));
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(parent->hash(false))));
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(child->hash(false))));
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(paying->hash(false))));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit__unpaid_chain__fails_at_first_none_archived, chaser_transaction_fee_setup_fixture)
+{
+    const auto parent = spend(parent_value);
+    const auto child = spend(parent->hash(false), parent_value);
+    const auto last = spend(child->hash(false), parent_value);
+    const auto result = submit(package({ parent, child, last }));
+    BC_REQUIRE_EQUAL(result.first, node::error::insufficient_fee);
+    BC_REQUIRE_EQUAL(result.second, zero);
+    BC_REQUIRE(!query_.is_tx(parent->hash(false)));
+    BC_REQUIRE(!query_.is_tx(child->hash(false)));
+    BC_REQUIRE(!query_.is_tx(last->hash(false)));
+}
+
+// The last tx pays its own cost but not what the chain lacks.
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit__unpaid_chain_then_child_paying_less_than_lacked__fails_at_first_none_archived, chaser_transaction_fee_setup_fixture)
+{
+    const auto parent = spend(parent_value);
+    const auto child = spend(parent->hash(false), parent_value);
+    const auto last = spend(child->hash(false), parent_value - 100);
+    const auto result = submit(package({ parent, child, last }));
+    BC_REQUIRE_EQUAL(result.first, node::error::insufficient_fee);
+    BC_REQUIRE_EQUAL(result.second, zero);
+    BC_REQUIRE(!query_.is_tx(parent->hash(false)));
+    BC_REQUIRE(!query_.is_tx(last->hash(false)));
+}
+
+// The chain is refused, then its last tx pays for all of it with a sibling.
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit__unpaid_chain_child_paying_less_than_lacked_then_paying_child__all_archived, chaser_transaction_fee_setup_fixture)
+{
+    const auto parent = spend(parent_value);
+    const auto child = spend(parent->hash(false), parent_value);
+    const auto short_child = spend(child->hash(false), parent_value - 100);
+    const auto paying = spend(short_child->hash(false), parent_value - 1'100);
+    const auto result = submit(package({ parent, child, short_child, paying }));
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(parent->hash(false))));
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(child->hash(false))));
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(short_child->hash(false))));
+    BC_REQUIRE(query_.is_pooled(query_.to_tx(paying->hash(false))));
+}
+
 BC_FIXTURE_TEST_CASE(chaser_transaction__submit__paid_then_paid_child__both_archived_child_of_parent, chaser_transaction_fee_setup_fixture)
 {
     const auto parent = spend(parent_value - 1'000);

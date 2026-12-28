@@ -238,6 +238,10 @@ void chaser_transaction::do_compact() NOEXCEPT
 
     relay_.marks = std::move(marks);
     pool::algorithm::renumber(cover_.kept, kept);
+    for (auto& held: relay_.kept)
+        if (!held.templates.empty())
+            pool::algorithm::renumber(held, kept);
+
     estimate_.estimating = false;
     resolution_ = {};
     ++compactions_;
@@ -318,6 +322,7 @@ bool chaser_transaction::renew() NOEXCEPT
         << ") not kept, in " << span << " usecs.");
 
     cover_.due = false;
+    relay_.due = bit_all<uint64_t>;
     return true;
 }
 

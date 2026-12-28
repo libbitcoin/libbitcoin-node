@@ -312,6 +312,10 @@ private:
         std::vector<size_t> groups{};
         std::vector<bool> given{};
         system::pool::algorithm::change_t change{};
+        system::pool::algorithm::lack_t lack{};
+        size_t lacking{ ungrouped };
+        size_t tail{ ungrouped };
+        bool chained{};
         std::optional<system::pool::algorithm::kept_t> trial{};
         size_t first{};
         size_t passed{};
@@ -324,6 +328,8 @@ private:
     using hash_set = std::unordered_set<system::hash_digest>;
     using row_marks = std::vector<uint64_t>;
     using rate_slots = std::array<uint64_t, relay_slots>;
+    using kept_slots = std::array<system::pool::algorithm::kept_t,
+        relay_slots>;
     using key_slots = std::array<object_key, relay_slots>;
 
     static size_t to_rate(const system::chain::transaction& tx) NOEXCEPT;
@@ -378,13 +384,11 @@ private:
     void start_scan(bool remap) NOEXCEPT;
     void start_revalidation() NOEXCEPT;
 
-    // Relay txs with their confirmable ancestry, marked held by origin, to
-    // each slot whose pool covers at its rate the rows it lacks.
+    // Relay origin's txs, with ancestry, to slots whose rows kept take them.
     bool relay(const database::tx_links& links, size_t origin,
         uint64_t slots, object_key key={}) NOEXCEPT;
 
-    // Relay confirmable txs in row order, each with ancestry slot lacks, where
-    // slot's pool covers that at its rate.
+    // Relay confirmable txs slot lacks, in row order, as relay.
     bool sweep_relay(size_t slot) NOEXCEPT;
 
     // Owe slot a sweep, made now unless swept since last block.
@@ -396,7 +400,7 @@ private:
     // The marks of the pool row, grown with the table.
     uint64_t& marks(size_t row) NOEXCEPT;
 
-    // Mark pooled txs and unconfirmed ancestry held by slot.
+    // Mark txs and unconfirmed ancestry held by slot, asked of its rows kept.
     bool set_held(size_t slot, const database::tx_links& links) NOEXCEPT;
 
     // Mark pooled txs of block held by every reserved slot.
@@ -425,6 +429,9 @@ private:
 
     // Rows kept follow the index if due, false on store failure.
     bool renew() NOEXCEPT;
+
+    // Rows kept for slot follow the index if due, false on store failure.
+    bool renew(size_t slot) NOEXCEPT;
 
     // Hold arrivals of the interval closed by block, false on store failure.
     bool arrive() NOEXCEPT;
@@ -473,12 +480,15 @@ private:
         query::pool_arrivals arrivals{};
     };
 
-    // Relay slots, their rates and keys, and the marks of the pool rows.
+    // Relay slots with their rates, keys, row marks and rows kept.
     struct relay_state
     {
         row_marks marks{};
         rate_slots rates{};
         key_slots keys{};
+        kept_slots kept{};
+        uint64_t due{};
+        uint64_t unasked{};
         uint64_t relaying{};
         uint64_t owed{};
         uint64_t swept{};

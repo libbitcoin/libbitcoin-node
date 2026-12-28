@@ -121,18 +121,28 @@ void chaser_transaction::do_release_relay(size_t slot) NOEXCEPT
 
     relay_.rates.at(slot) = zero;
     relay_.keys.at(slot) = {};
+    relay_.kept.at(slot) = {};
+    set_right_into(relay_.due, slot, false);
+    set_right_into(relay_.unasked, slot, false);
     set_right_into(relay_.relaying, slot, false);
     set_right_into(relay_.owed, slot, false);
     set_right_into(relay_.swept, slot, false);
     reserved_.fetch_and(bit_not(bit_right<uint64_t>(slot)));
 }
 
-// A rise leaves the slot's marks, a fall relays to it what now clears.
+// A rise leaves the slot's marks, a fall relays to it what now clears. Rows
+// kept for slot are kept at its rate, so are asked again.
 void chaser_transaction::do_set_relay_rate(size_t slot, uint64_t rate) NOEXCEPT
 {
     BC_ASSERT(stranded());
     const auto prior = relay_.rates.at(slot);
     relay_.rates.at(slot) = rate;
+    if (rate != prior)
+    {
+        relay_.kept.at(slot) = {};
+        set_right_into(relay_.unasked, slot);
+    }
+
     if (rate < prior)
         owe_relay(slot);
 }
@@ -193,18 +203,16 @@ bool chaser_transaction::sweep_relay(size_t slot) NOEXCEPT
     if (!query.pool.get_confirmable_txs(links, conflicts))
         return false;
 
-    const auto word = bit_right<uint64_t>(slot);
+    database::tx_links lacked{};
     for (const auto& link: links)
     {
         const auto row = query.pool.to_pool_row(link);
-        if (row.is_terminal() || get_right(marks(row.value), slot))
-            continue;
-
-        if (!relay({ link }, relay_slots, word, relay_.keys.at(slot)))
-            return false;
+        if (!row.is_terminal() && !get_right(marks(row.value), slot))
+            lacked.push_back(link);
     }
 
-    return true;
+    return relay(lacked, relay_slots, bit_right<uint64_t>(slot),
+        relay_.keys.at(slot));
 }
 
 void chaser_transaction::do_set_relayed(size_t slot,
@@ -234,7 +242,22 @@ bool chaser_transaction::set_held(size_t slot,
     for (const auto& row: rows)
         set_right_into(marks(row.link), slot);
 
-    return true;
+    if (pooled.empty())
+        return true;
+
+    // Index is not followed until pooling.
+    if (!pooling_)
+    {
+        set_right_into(relay_.unasked, slot);
+        return true;
+    }
+
+    if (!renew() || !renew(slot))
+        return false;
+
+    std::vector<uint64_t> taking{};
+    return query.pool.get_pool_relay(rows, taking, relay_.kept, pooled,
+        bit_right<uint64_t>(slot), relay_.rates, block_limit());
 }
 
 // private
@@ -250,6 +273,8 @@ void chaser_transaction::set_held(header_t link) NOEXCEPT
         if (!row.is_terminal())
             marks(row.value) = bit_or(marks(row.value), slots);
     }
+
+    relay_.unasked = bit_or(relay_.unasked, slots);
 }
 
 // private
@@ -267,9 +292,31 @@ void chaser_transaction::follow(size_t row) NOEXCEPT
             continue;
 
         const auto held = relay_.marks.at(prior.value);
-        if (is_nonzero(held))
-            marks(row) = bit_or(marks(row), held);
+        if (is_zero(held))
+            continue;
+
+        marks(row) = bit_or(marks(row), held);
+        relay_.unasked = bit_or(relay_.unasked, held);
     }
+}
+
+// private
+bool chaser_transaction::renew(size_t slot) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    const auto word = bit_right<uint64_t>(slot);
+    if (is_zero(bit_and(bit_or(relay_.due, relay_.unasked), word)))
+        return true;
+
+    size_t lacking{};
+    if (!archive().pool.get_pool_kept(lacking, relay_.kept.at(slot),
+        relay_.marks, bit_and(relay_.unasked, word), relay_.rates.at(slot),
+        block_limit()))
+        return false;
+
+    set_right_into(relay_.due, slot, false);
+    set_right_into(relay_.unasked, slot, false);
+    return true;
 }
 
 // private
@@ -281,22 +328,33 @@ bool chaser_transaction::relay(const database::tx_links& links,
     const auto sender = origin < relay_slots ? bit_right<uint64_t>(origin) :
         uint64_t{};
 
-    // Origin holds what it sends, so rows it lacked are marked for it.
-    uint64_t covered{};
+    // Origin holds what it sends.
+    if (is_nonzero(sender) && !set_held(origin, links))
+        return false;
+
+    if (!renew())
+        return false;
+
+    const auto others = bit_and(slots, bit_not(sender));
+    for (auto left = others; is_nonzero(left);)
+    {
+        const auto slot = right_zeros(left);
+        set_right_into(left, slot, false);
+        if (!renew(slot))
+            return false;
+    }
+
     database::pooled_rows rows{};
-    std::vector<uint64_t> lacking{};
-    if (!archive().pool.get_pool_relay(rows, lacking, covered, links,
-        bit_or(slots, sender), relay_.marks, relay_.rates, block_limit()))
+    std::vector<uint64_t> taking{};
+    if (!archive().pool.get_pool_relay(rows, taking, relay_.kept, links,
+        others, relay_.rates, block_limit()))
         return false;
 
     for (size_t at{}; at < rows.size(); ++at)
     {
         const auto& row = rows.at(at);
         auto& mark = marks(row.link);
-        mark = bit_or(mark, bit_and(lacking.at(at), sender));
-        const auto word = bit_and(bit_and(covered, lacking.at(at)),
-            bit_not(mark));
-
+        const auto word = bit_and(taking.at(at), bit_not(mark));
         if (is_zero(word))
             continue;
 
