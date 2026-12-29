@@ -306,7 +306,7 @@ bool chaser_transaction::renew() NOEXCEPT
 {
     BC_ASSERT(stranded());
     auto& query = archive();
-    if (!cover_.due || !query.is_pooling())
+    if (!cover_.due || !pooling_)
         return true;
 
     size_t lacking{};
@@ -487,6 +487,8 @@ void chaser_transaction::do_scanned(bool mapped) NOEXCEPT
     }
 
     do_bump();
+    if (!renew())
+        fault(database::error::integrity);
 }
 
 // Block's parent becomes pool top with spenders set.
