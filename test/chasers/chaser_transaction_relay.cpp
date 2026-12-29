@@ -200,6 +200,43 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__relay__parent_held__child_alone, chaser
     BC_REQUIRE(recorded(events) == expected);
 }
 
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__parent_held_by_one_slot__templates_of_each_slot, chaser_transaction_pooling_setup_fixture)
+{
+    const auto low = spend(parent_value - 1'000);
+    const auto high = spend(low->hash(false), parent_value - 21'000);
+    const auto holds = reserve_relaying();
+    const auto lacks = reserve_relaying();
+    node_.set_relay_rate(holds, 100'000);
+    node_.set_relay_rate(lacks, 100'000);
+    const auto parent_submitted = submit(package({ low })).first;
+    node_.set_relayed(holds, { query_.to_tx(low->hash(false)) });
+    const auto child_submitted = submit(package({ high })).first;
+    const auto items = last_relay();
+    const chases::relay::templates child{ { query_.to_tx(high->hash(false)) } };
+    const chases::relay::templates both{ { query_.to_tx(low->hash(false)), query_.to_tx(high->hash(false)) } };
+    BC_REQUIRE_EQUAL(parent_submitted, node::error::success);
+    BC_REQUIRE_EQUAL(child_submitted, node::error::success);
+    BC_REQUIRE_EQUAL(items.size(), two);
+    BC_REQUIRE_EQUAL(items.front().slots, 0b01u);
+    BC_REQUIRE(items.front().txs == child);
+    BC_REQUIRE_EQUAL(items.back().slots, 0b10u);
+    BC_REQUIRE(items.back().txs == both);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__same_templates__one_item, chaser_transaction_pooling_setup_fixture)
+{
+    const auto tx = spend(parent_value);
+    reserve_relaying();
+    reserve_relaying();
+    const auto submitted = submit(package({ tx })).first;
+    const auto items = last_relay();
+    const chases::relay::templates expected{ { query_.to_tx(tx->hash(false)) } };
+    BC_REQUIRE_EQUAL(submitted, node::error::success);
+    BC_REQUIRE_EQUAL(items.size(), one);
+    BC_REQUIRE_EQUAL(items.front().slots, 0b11u);
+    BC_REQUIRE(items.front().txs == expected);
+}
+
 // At 100,000 the fan (71 vbytes) costs 7,100 and a spend (61 vbytes) 6,100.
 // The fan pays 12,000, a surplus of 4,900, and the child 5,000, short 1,100.
 BC_FIXTURE_TEST_CASE(chaser_transaction__relay__parent_held__child_relayed_on_surplus, chaser_transaction_pooling_setup_fixture)

@@ -113,16 +113,16 @@ bool protocol_transaction_out_106::handle_chase(const code&,
     {
         case chase::relay:
         {
-            const auto& txs = to_payload<chase::relay>(value).txs;
-            const auto relayed = std::ranges::any_of(*txs,
-                [this](const auto& tx) NOEXCEPT
+            const auto& relayed = to_payload<chase::relay>(value).relayed;
+            const auto ours = std::ranges::any_of(*relayed,
+                [this](const auto& item) NOEXCEPT
                 {
-                    return is_relayed(tx.slots);
+                    return is_relayed(item.slots);
                 });
 
-            if (relayed)
+            if (ours)
             {
-                POST(do_announce, txs);
+                POST(do_announce, relayed);
             }
 
             break;
@@ -139,22 +139,24 @@ bool protocol_transaction_out_106::handle_chase(const code&,
 // Outbound (inv).
 // ----------------------------------------------------------------------------
 
-// Txs of a relay decision are queued in one strand turn, so ahead of the flush.
-// The queue is sent first if they could exceed the limit of its inv.
 bool protocol_transaction_out_106::do_announce(
-    const std::shared_ptr<const relay_items>& txs) NOEXCEPT
+    const std::shared_ptr<const relay_items>& relayed) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    if (stopped())
-        return false;
+    for (const auto& item: *relayed)
+    {
+        if (!is_relayed(item.slots))
+            continue;
 
-    if (queued_.size() > floored_subtract(max_inventory, txs->size()))
-        send_queued();
+        for (const auto& txs: item.txs)
+        {
+            if (stopped())
+                return false;
 
-    for (const auto& tx: *txs)
-        if (is_relayed(tx.slots) && !announce(tx_identifier(tx.link)))
-            return false;
+            announce(txs);
+        }
+    }
 
     return true;
 }
@@ -165,65 +167,34 @@ bool protocol_transaction_out_106::is_relayed(uint64_t slots) const NOEXCEPT
     return slot < relay_slots && get_right(slots, slot);
 }
 
-bool protocol_transaction_out_106::announce(const hash_digest& hash) NOEXCEPT
+void protocol_transaction_out_106::announce(
+    const std::vector<transaction_t>& txs) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    if (was_announced(hash))
-        return true;
-
-    if (hash == null_hash)
+    inventory message{};
+    message.items.reserve(txs.size());
+    for (const auto link: txs)
     {
-        ////stop(fault(system::error::not_found));
-        LOGF("Organized transaction not found.");
-        return true;
+        const auto hash = tx_identifier(link);
+        if (was_announced(hash))
+            continue;
+
+        if (hash == null_hash)
+        {
+            ////stop(fault(system::error::not_found));
+            LOGF("Organized transaction not found.");
+            continue;
+        }
+
+        // bip144: get_data uses witness type_id but inv does not.
+        message.items.emplace_back(inventory_type(), hash);
     }
 
-    // Txs queued on the strand ahead of the flush coalesce into its inv.
-    if (queued_.empty() && !writing_)
-    {
-        POST(do_flush);
-    }
-
-    // bip144: get_data uses witness type_id but inv does not.
-    queued_.emplace_back(inventory_type(), hash);
-
-    if (queued_.size() == max_inventory)
-        send_queued();
-
-    return true;
-}
-
-void protocol_transaction_out_106::do_flush() NOEXCEPT
-{
-    BC_ASSERT(stranded());
-
-    if (stopped() || writing_ || queued_.empty())
+    if (message.items.empty())
         return;
 
-    send_queued();
-}
-
-void protocol_transaction_out_106::handle_flush(const code& ec) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-
-    if (stopped(ec))
-        return;
-
-    writing_ = false;
-    do_flush();
-}
-
-// private
-void protocol_transaction_out_106::send_queued() NOEXCEPT
-{
-    BC_ASSERT(stranded());
-
-    auto items = std::move(queued_);
-    queued_.clear();
-    writing_ = true;
-    NOTIFY(inventory{ std::move(items) }, handle_flush, _1);
+    NOTIFY(std::move(message), handle_send, _1);
 }
 
 // Inbound (get_data).

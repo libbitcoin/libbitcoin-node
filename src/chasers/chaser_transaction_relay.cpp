@@ -255,8 +255,8 @@ bool chaser_transaction::set_held(size_t slot,
     if (!renew() || !renew(slot))
         return false;
 
-    std::vector<uint64_t> taking{};
-    return query.pool.get_pool_relay(rows, taking, relay_.kept, pooled,
+    database::pool_relays relays{};
+    return query.pool.get_pool_relay(relays, relay_.kept, pooled,
         bit_right<uint64_t>(slot), relay_.rates, block_limit());
 }
 
@@ -344,29 +344,49 @@ bool chaser_transaction::relay(const database::tx_links& links,
             return false;
     }
 
-    database::pooled_rows rows{};
-    std::vector<uint64_t> taking{};
-    if (!archive().pool.get_pool_relay(rows, taking, relay_.kept, links,
-        others, relay_.rates, block_limit()))
+    database::pool_relays relays{};
+    if (!archive().pool.get_pool_relay(relays, relay_.kept, links, others,
+        relay_.rates, block_limit()))
         return false;
 
-    chases::relay::items txs{};
-    for (size_t at{}; at < rows.size(); ++at)
+    chases::relay::items items{};
+    for (const auto& next: relays)
     {
-        const auto& row = rows.at(at);
-        auto& mark = marks(row.link);
-        const auto word = bit_and(taking.at(at), bit_not(mark));
-        if (is_zero(word))
+        chases::relay::templates templates{};
+        for (const auto& rows: next.templates)
+        {
+            std::vector<transaction_t> txs{};
+            for (const auto& row: rows)
+            {
+                auto& mark = marks(row.link);
+                if (get_right(mark, next.slot))
+                    continue;
+
+                set_right_into(mark, next.slot);
+                txs.push_back(row.tx);
+            }
+
+            if (!txs.empty())
+                templates.push_back(std::move(txs));
+        }
+
+        if (templates.empty())
             continue;
 
-        mark = bit_or(mark, word);
-        txs.push_back({ row.tx, word });
+        const auto word = bit_right<uint64_t>(next.slot);
+        const auto same = std::ranges::find(items, templates,
+            &chases::relay::item::txs);
+
+        if (same == items.end())
+            items.push_back({ std::move(templates), word });
+        else
+            same->slots = bit_or(same->slots, word);
     }
 
-    if (txs.empty())
+    if (items.empty())
         return true;
 
-    const chases::relay event{ to_shared(std::move(txs)) };
+    const chases::relay event{ to_shared(std::move(items)) };
     if (is_zero(key))
         notify(error::success, event);
     else

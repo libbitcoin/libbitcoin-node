@@ -511,7 +511,7 @@ struct chaser_transaction_setup_fixture
 
             const auto& relay = to_payload<chase::relay>(value);
             std::unique_lock lock{ out->mutex };
-            if (!relay.txs->empty())
+            if (!relay.relayed->empty())
             {
                 out->events.push_back(relay);
                 return true;
@@ -558,12 +558,42 @@ struct chaser_transaction_setup_fixture
         relayed out{};
         std::unique_lock lock{ relays_->mutex };
         for (auto at = from; at < to; ++at)
-        {
-            for (const auto& tx: *relays_->events.at(at).txs)
-                out.emplace_back(query_.get_tx_key(tx.link), tx.slots);
-        }
+            append(out, *relays_->events.at(at).relayed);
 
         return out;
+    }
+
+    // Each tx of the event once, with all slots it is relayed to.
+    void append(relayed& out, const chases::relay::items& items)
+    {
+        relayed event{};
+        for (const auto& item: items)
+        {
+            for (const auto& txs: item.txs)
+            {
+                for (const auto link: txs)
+                {
+                    const auto hash = query_.get_tx_key(link);
+                    const auto it = std::ranges::find(event, hash,
+                        &relayed::value_type::first);
+
+                    if (it == event.end())
+                        event.emplace_back(hash, item.slots);
+                    else
+                        it->second = bit_or(it->second, item.slots);
+                }
+            }
+        }
+
+        out.insert(out.end(), event.begin(), event.end());
+    }
+
+    // Items of the last relay event, once those notified have arrived.
+    chases::relay::items last_relay()
+    {
+        record();
+        std::unique_lock lock{ relays_->mutex };
+        return *relays_->events.back().relayed;
     }
 
     result submit_compact(const chain::transactions_cptr& txs,

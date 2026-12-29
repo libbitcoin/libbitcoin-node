@@ -66,9 +66,9 @@ protected:
     virtual bool handle_chase(const code& ec, event_value value) NOEXCEPT;
     void subscribed(const code& ec, object_key key) NOEXCEPT override;
 
-    /// Announce the relayed txs with the channel's slot in the word.
+    /// Announce each template relayed to the channel's slot.
     virtual bool do_announce(
-        const std::shared_ptr<const relay_items>& txs) NOEXCEPT;
+        const std::shared_ptr<const relay_items>& relayed) NOEXCEPT;
 
     /// The channel's relay slot is in the word.
     virtual bool is_relayed(uint64_t slots) const NOEXCEPT;
@@ -87,22 +87,12 @@ protected:
         const network::messages::peer::get_data::cptr& message,
         const gate_t::ptr& gate) NOEXCEPT;
 
-    /// Queue the tx for announcement, unless known to the peer.
-    virtual bool announce(const system::hash_digest& hash) NOEXCEPT;
-
-    /// Announce the queued txs unless an announcement is being written.
-    virtual void do_flush() NOEXCEPT;
-    virtual void handle_flush(const code& ec) NOEXCEPT;
+    /// Announce the txs in one inventory, without those known to the peer.
+    virtual void announce(const std::vector<transaction_t>& txs) NOEXCEPT;
 
 private:
-    void send_queued() NOEXCEPT;
-
-    // These are thread safe.
+    // This is thread safe.
     const bool node_witness_;
-
-    // These are protected by strand.
-    inventory_items queued_{};
-    bool writing_{};
 };
 
 } // namespace node
