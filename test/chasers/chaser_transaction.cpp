@@ -942,6 +942,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__revalidated__rival_confirmed_before_app
     const auto opened = flush();
     const auto block = push({ first });
     chaser_.organized(block);
+    chaser_.compact_pool();
     const auto raised = flush();
     const auto result = submit(package({ second }));
     const auto link = query_.to_tx(second->hash(false));
@@ -952,6 +953,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__revalidated__rival_confirmed_before_app
     chaser_.await_held();
     const auto again = push({ first, rival });
     chaser_.organized(again);
+    chaser_.compact_pool();
     const auto regained = flush();
     const auto kept = !rowless(link);
     chaser_.release();

@@ -22,6 +22,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <optional>
 #include <unordered_set>
 #include <bitcoin/node/chasers/chaser.hpp>
 #include <bitcoin/node/define.hpp>
@@ -78,6 +79,9 @@ public:
     /// if the pool has been compacted since the projection.
     virtual void build_successors(const template_projection::ptr& projection,
         size_t count, successors_handler&& handler) NOEXCEPT;
+
+    /// Compact the pool of rows that cannot confirm.
+    virtual void compact_pool() NOEXCEPT;
 
     /// Lowest rate (per virtual kilobyte) confirmed by the target block.
     void estimate(size_t target, estimate_mode mode,
@@ -310,10 +314,15 @@ private:
         std::vector<size_t> candidates{};
         std::vector<size_t> groups{};
         std::vector<bool> given{};
-        uint64_t weight{};
-        uint64_t sigops{};
+        system::pool::algorithm::change_t change{};
+        system::pool::algorithm::lack_t lack{};
+        size_t lacking{ ungrouped };
+        size_t tail{ ungrouped };
+        bool chained{};
+        std::optional<system::pool::algorithm::kept_t> trial{};
         size_t first{};
         size_t passed{};
+        size_t attempts{};
         bool cleared{};
         code failure{};
     };
@@ -322,6 +331,8 @@ private:
     using hash_set = std::unordered_set<system::hash_digest>;
     using row_marks = std::vector<uint64_t>;
     using rate_slots = std::array<uint64_t, relay_slots>;
+    using kept_slots = std::array<system::pool::algorithm::kept_t,
+        relay_slots>;
     using key_slots = std::array<object_key, relay_slots>;
 
     static size_t to_rate(const system::chain::transaction& tx) NOEXCEPT;
@@ -345,8 +356,12 @@ private:
     bool is_held(const system::chain::input& in) const NOEXCEPT;
     bool is_held(const database::tx_link& link) const NOEXCEPT;
     void pass_over(submission& set, size_t index, const code& ec) NOEXCEPT;
-    void count(submission& set, size_t index) const NOEXCEPT;
+    code measure(bool& covered, submission& set,
+        const std::vector<size_t>& measured) NOEXCEPT;
     code extend(bool& covered, submission& set, size_t index) NOEXCEPT;
+    code divide(bool& covered, size_t& rest, submission& set, size_t index,
+        bool whole) NOEXCEPT;
+    code settle(submission& set, size_t group) NOEXCEPT;
     code restore(submission& set) NOEXCEPT;
     code clear(size_t& at, submission& set, size_t group) NOEXCEPT;
 
@@ -372,13 +387,11 @@ private:
     void start_scan(bool remap) NOEXCEPT;
     void start_revalidation() NOEXCEPT;
 
-    // Relay txs with their confirmable ancestry, marked held by origin, to
-    // each slot whose pool covers at its rate the rows it lacks.
+    // Relay origin's txs, with ancestry, to slots whose rows kept take them.
     bool relay(const database::tx_links& links, size_t origin,
         uint64_t slots, object_key key={}) NOEXCEPT;
 
-    // Relay confirmable txs in row order, each with ancestry slot lacks, where
-    // slot's pool covers that at its rate.
+    // Relay confirmable txs slot lacks, in row order, as relay.
     bool sweep_relay(size_t slot) NOEXCEPT;
 
     // Owe slot a sweep, made now unless swept since last block.
@@ -390,7 +403,7 @@ private:
     // The marks of the pool row, grown with the table.
     uint64_t& marks(size_t row) NOEXCEPT;
 
-    // Mark pooled txs and unconfirmed ancestry held by slot.
+    // Mark txs and unconfirmed ancestry held by slot, asked of its rows kept.
     bool set_held(size_t slot, const database::tx_links& links) NOEXCEPT;
 
     // Mark pooled txs of block held by every reserved slot.
@@ -416,6 +429,12 @@ private:
 
     // Sweep the index by the pool context if due, false on store failure.
     bool sweep() NOEXCEPT;
+
+    // Rows kept follow the index if due, false on store failure.
+    bool renew() NOEXCEPT;
+
+    // Rows kept for slot follow the index if due, false on store failure.
+    bool renew(size_t slot) NOEXCEPT;
 
     // Hold arrivals of the interval closed by block, false on store failure.
     bool arrive() NOEXCEPT;
@@ -464,12 +483,15 @@ private:
         query::pool_arrivals arrivals{};
     };
 
-    // Relay slots, their rates and keys, and the marks of the pool rows.
+    // Relay slots with their rates, keys, row marks and rows kept.
     struct relay_state
     {
         row_marks marks{};
         rate_slots rates{};
         key_slots keys{};
+        kept_slots kept{};
+        uint64_t due{};
+        uint64_t unasked{};
         uint64_t relaying{};
         uint64_t owed{};
         uint64_t swept{};
@@ -481,6 +503,13 @@ private:
     {
         hash_set validating{};
         submission_ptrs waiting{};
+    };
+
+    // Pool rows kept as covered, and whether due to follow the index.
+    struct cover_state
+    {
+        system::pool::algorithm::kept_t kept{};
+        bool due{ true };
     };
 
     // These are not thread safe.
@@ -505,6 +534,8 @@ private:
     estimate_state estimate_{};
     relay_state relay_{};
     submit_state submit_{};
+    cover_state cover_{};
+    query::pool_resolution resolution_{};
     uint64_t compactions_{};
     bool scanning_{};
 };

@@ -91,6 +91,11 @@ void chaser::request_successors(const template_projection::ptr& projection,
     node_.build_successors(projection, count, std::move(handler));
 }
 
+void chaser::request_compaction() NOEXCEPT
+{
+    node_.compact_pool();
+}
+
 void chaser::organize_submitted(const system::chain::header::cptr& header,
     const system::chain::view::block::cptr& block, bool milestone,
     organize_handler&& handler) NOEXCEPT

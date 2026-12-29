@@ -181,6 +181,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__relay__child_pays_for_parent__both_in_o
 
     const auto second = record();
     BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
+    BC_REQUIRE_EQUAL(record(), add1(second));
     BC_REQUIRE(recorded(second) == expected);
 }
 
@@ -197,6 +198,43 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__relay__parent_held__child_alone, chaser
     const auto events = record();
     BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
     BC_REQUIRE(recorded(events) == expected);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__parent_held_by_one_slot__templates_of_each_slot, chaser_transaction_pooling_setup_fixture)
+{
+    const auto low = spend(parent_value - 1'000);
+    const auto high = spend(low->hash(false), parent_value - 21'000);
+    const auto holds = reserve_relaying();
+    const auto lacks = reserve_relaying();
+    node_.set_relay_rate(holds, 100'000);
+    node_.set_relay_rate(lacks, 100'000);
+    const auto parent_submitted = submit(package({ low })).first;
+    node_.set_relayed(holds, { query_.to_tx(low->hash(false)) });
+    const auto child_submitted = submit(package({ high })).first;
+    const auto items = last_relay();
+    const chases::relay::templates child{ { query_.to_tx(high->hash(false)) } };
+    const chases::relay::templates both{ { query_.to_tx(low->hash(false)), query_.to_tx(high->hash(false)) } };
+    BC_REQUIRE_EQUAL(parent_submitted, node::error::success);
+    BC_REQUIRE_EQUAL(child_submitted, node::error::success);
+    BC_REQUIRE_EQUAL(items.size(), two);
+    BC_REQUIRE_EQUAL(items.front().slots, 0b01u);
+    BC_REQUIRE(items.front().txs == child);
+    BC_REQUIRE_EQUAL(items.back().slots, 0b10u);
+    BC_REQUIRE(items.back().txs == both);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__same_templates__one_item, chaser_transaction_pooling_setup_fixture)
+{
+    const auto tx = spend(parent_value);
+    reserve_relaying();
+    reserve_relaying();
+    const auto submitted = submit(package({ tx })).first;
+    const auto items = last_relay();
+    const chases::relay::templates expected{ { query_.to_tx(tx->hash(false)) } };
+    BC_REQUIRE_EQUAL(submitted, node::error::success);
+    BC_REQUIRE_EQUAL(items.size(), one);
+    BC_REQUIRE_EQUAL(items.front().slots, 0b11u);
+    BC_REQUIRE(items.front().txs == expected);
 }
 
 // At 100,000 the fan (71 vbytes) costs 7,100 and a spend (61 vbytes) 6,100.
@@ -219,12 +257,33 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__relay__parent_held__child_relayed_on_su
     BC_REQUIRE(recorded(child_events) == second);
 }
 
-// The sibling pays 1,000, short 5,100, which draws all of the fan's surplus.
+// Sibling pays 1,300, short 4,800, which draws all but 100 of the fan's surplus.
 BC_FIXTURE_TEST_CASE(chaser_transaction__relay__sibling_held__child_not_relayed, chaser_transaction_pooling_setup_fixture)
+{
+    const auto high = fan(44'000, 2);
+    const auto sibling = spend_at(high->hash(false), 1, 42'700);
+    const auto low = spend_at(high->hash(false), 0, 39'000);
+    const relayed second{ { sibling->hash(false), 0b01 } };
+    const auto slot = reserve_relaying();
+    node_.set_relay_rate(slot, 100'000);
+    BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
+
+    const auto sibling_events = record();
+    BC_REQUIRE_EQUAL(submit(package({ sibling })).first, node::error::success);
+    BC_REQUIRE(recorded(sibling_events) == second);
+
+    const auto child_events = record();
+    BC_REQUIRE_EQUAL(submit(package({ low })).first, node::error::success);
+    BC_REQUIRE(recorded(child_events).empty());
+}
+
+// Sibling pays 1,000, short 5,100, over the fan's surplus, so is held uncovered and draws nothing.
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__sibling_held_uncovered__child_relayed, chaser_transaction_pooling_setup_fixture)
 {
     const auto high = fan(44'000, 2);
     const auto sibling = spend_at(high->hash(false), 1, 43'000);
     const auto low = spend_at(high->hash(false), 0, 39'000);
+    const relayed third{ { low->hash(false), 0b01 } };
     const auto slot = reserve_relaying();
     node_.set_relay_rate(slot, 100'000);
     BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
@@ -236,7 +295,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__relay__sibling_held__child_not_relayed,
 
     const auto child_events = record();
     BC_REQUIRE_EQUAL(submit(package({ low })).first, node::error::success);
-    BC_REQUIRE(recorded(child_events).empty());
+    BC_REQUIRE(recorded(child_events) == third);
 }
 
 // The sibling is pooled but not held by the peer, so draws nothing from it.
@@ -276,6 +335,86 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__relay__rival_held__charged_to_that_peer
     const auto events = record();
     BC_REQUIRE_EQUAL(submit(package({ tx })).first, node::error::success);
     BC_REQUIRE(recorded(events) == second);
+}
+
+// Sibling sent by the peer is kept for it, so draws the fan's surplus.
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__sibling_sent_by_peer__child_not_relayed, chaser_transaction_pooling_setup_fixture)
+{
+    const auto high = fan(44'000, 2);
+    const auto sibling = spend_at(high->hash(false), 1, 42'700);
+    const auto low = spend_at(high->hash(false), 0, 39'000);
+    const auto slot = reserve_relaying();
+    node_.set_relay_rate(slot, 100'000);
+    BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
+    BC_REQUIRE_EQUAL(submit_announced(package({ sibling }), slot).first, node::error::success);
+
+    const auto events = record();
+    BC_REQUIRE_EQUAL(submit(package({ low })).first, node::error::success);
+    BC_REQUIRE(recorded(events).empty());
+}
+
+// Parent held with the child the peer sends is not swept to it.
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__child_sent_by_peer__parent_not_swept_to_it, chaser_transaction_pooling_setup_fixture)
+{
+    const auto low = spend(parent_value - 1'000);
+    const auto high = spend(low->hash(false), parent_value - 21'000);
+    const auto slot = reserve_relaying();
+    node_.set_relay_rate(slot, 100'000);
+    BC_REQUIRE_EQUAL(submit(package({ low })).first, node::error::success);
+    BC_REQUIRE_EQUAL(submit_announced(package({ high }), slot).first, node::error::success);
+
+    const auto events = record();
+    node_.set_relay_rate(slot, 10'000);
+    BC_REQUIRE(!get_confirmable_txs().first);
+    BC_REQUIRE(recorded(events).empty());
+}
+
+// The fan's surplus left the peer's pool with the block, and the child pays 5,000 of its 6,100.
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__parent_confirmed__child_not_relayed_on_its_surplus, chaser_transaction_pooling_setup_fixture)
+{
+    const auto high = fan(44'000, 2);
+    const auto low = spend_at(high->hash(false), 0, 39'000);
+    const auto slot = reserve_relaying();
+    node_.set_relay_rate(slot, 100'000);
+    BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
+    BC_REQUIRE(!confirm(high).is_terminal());
+    BC_REQUIRE(bumped(3));
+
+    const auto events = record();
+    BC_REQUIRE_EQUAL(submit(package({ low })).first, node::error::success);
+    BC_REQUIRE(recorded(events).empty());
+}
+
+// At 160,000 the fan costs 11,360, a surplus of 640, and the child 9,760, short 4,760.
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__rate_rise__child_not_relayed_on_prior_surplus, chaser_transaction_pooling_setup_fixture)
+{
+    const auto high = fan(44'000, 2);
+    const auto low = spend_at(high->hash(false), 0, 39'000);
+    const auto slot = reserve_relaying();
+    node_.set_relay_rate(slot, 100'000);
+    BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
+    node_.set_relay_rate(slot, 160'000);
+
+    const auto events = record();
+    BC_REQUIRE_EQUAL(submit(package({ low })).first, node::error::success);
+    BC_REQUIRE(recorded(events).empty());
+}
+
+// At 100,000 the fan's surplus of 4,900 pays the child's 1,100.
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay__rate_fall__child_swept_on_surplus, chaser_transaction_pooling_setup_fixture)
+{
+    const auto high = fan(44'000, 2);
+    const auto low = spend_at(high->hash(false), 0, 39'000);
+    const relayed expected{ { low->hash(false), 0b01 } };
+    const auto slot = reserve_relaying();
+    node_.set_relay_rate(slot, 160'000);
+    BC_REQUIRE_EQUAL(submit(package({ high })).first, node::error::success);
+    BC_REQUIRE_EQUAL(submit(package({ low })).first, node::error::success);
+
+    const auto events = record();
+    node_.set_relay_rate(slot, 100'000);
+    BC_REQUIRE(!get_confirmable_txs().first);
+    BC_REQUIRE(recorded(events) == expected);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_transaction__relay__rate_fall__swept, chaser_transaction_pooling_setup_fixture)
@@ -420,6 +559,42 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__release_relay__reserved_again__marks_cl
     BC_REQUIRE(recorded(events) == expected);
 }
 
+// A block's dropped row is kept until compaction is requested.
+BC_FIXTURE_TEST_CASE(chaser_transaction__organized__compaction_not_requested__row_kept, chaser_transaction_compacting_setup_fixture)
+{
+    const auto confirmed = spend(parent_value - 1'000);
+    const auto held = spend(confirmed->hash(false), parent_value - 2'000);
+    BC_REQUIRE_EQUAL(submit(package({ confirmed, held })).first, node::error::success);
+    BC_REQUIRE(!confirm(confirmed).is_terminal());
+    BC_REQUIRE(bumped(3));
+    BC_REQUIRE(!get_confirmable_txs().first);
+    BC_REQUIRE_EQUAL(query_.pool_records(), 2u);
+}
+
+// A sweep relays the uncovered parent with the child that pays for it.
+BC_FIXTURE_TEST_CASE(chaser_transaction__relay_pool__child_pays_for_parent__one_event, chaser_transaction_pooling_setup_fixture)
+{
+    const auto low = spend(parent_value - 1'000);
+    const auto high = spend(low->hash(false), parent_value - 21'000);
+    const relayed expected{ { low->hash(false), 0b01 }, { high->hash(false), 0b01 } };
+    const auto submitted = submit(package({ low, high })).first;
+    recording();
+    const auto slot = node_.reserve_relay(node::relay_tier::manual);
+    node_.set_relay_rate(slot, 100'000);
+    node_.relay_pool(slot);
+
+    const auto events = record();
+    node_.activate_relay(slot, relays_->key);
+    const auto swept = get_confirmable_txs().first;
+    const auto count = record();
+    const auto actual = recorded(events);
+    BC_REQUIRE_EQUAL(submitted, node::error::success);
+    BC_REQUIRE_EQUAL(slot, 0u);
+    BC_REQUIRE(!swept);
+    BC_REQUIRE_EQUAL(count, add1(events));
+    BC_REQUIRE(actual == expected);
+}
+
 // A compaction renumbers the kept row, which keeps its mark.
 BC_FIXTURE_TEST_CASE(chaser_transaction__compact__held_child_renumbered__not_swept, chaser_transaction_compacting_setup_fixture)
 {
@@ -432,6 +607,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__compact__held_child_renumbered__not_swe
     BC_REQUIRE_EQUAL(query_.pool.to_pool_row(query_.to_tx(held->hash(false))).value, 1u);
     BC_REQUIRE(!confirm(confirmed).is_terminal());
     BC_REQUIRE(bumped(3));
+    node_.compact_pool();
 
     const auto events = record();
     node_.set_relay_rate(slot, 10'000);
@@ -453,6 +629,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__compact__unheld_child_renumbered__swept
     node_.set_relayed(slot, { query_.to_tx(confirmed->hash(false)) });
     BC_REQUIRE(!confirm(confirmed).is_terminal());
     BC_REQUIRE(bumped(3));
+    node_.compact_pool();
 
     const auto events = record();
     node_.set_relay_rate(slot, 10'000);
@@ -473,6 +650,7 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__compact__all_dropped__marks_cleared, ch
     node_.set_relayed(slot, { query_.to_tx(confirmed->hash(false)) });
     BC_REQUIRE(!confirm(confirmed).is_terminal());
     BC_REQUIRE(bumped(3));
+    node_.compact_pool();
     BC_REQUIRE_EQUAL(submit(package({ fresh })).first, node::error::success);
     BC_REQUIRE_EQUAL(query_.pool_records(), 1u);
     BC_REQUIRE_EQUAL(query_.pool.to_pool_row(query_.to_tx(fresh->hash(false))).value, 0u);

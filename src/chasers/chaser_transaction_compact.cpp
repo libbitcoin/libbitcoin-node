@@ -279,6 +279,7 @@ bool chaser_transaction::set_pooled(const database::tx_link& link,
     const auto pooled = archive().pool.set_pooled(link, tx, ctx, ctx.timestamp);
     report(pool_scan::admission, start);
     follow(rows);
+    cover_.due = true;
     context_.due = context_.due || (pooled && !is_sufficient(ctx));
     return pooled;
 }

@@ -88,7 +88,6 @@ bool chaser_template::handle_chase(const code&, event_value value) NOEXCEPT
         case chase::organized:
         {
             POST(do_moved, false);
-            POST(do_compact);
             break;
         }
         case chase::reorganized:
@@ -115,7 +114,8 @@ bool chaser_template::handle_chase(const code&, event_value value) NOEXCEPT
 }
 
 // The settled block has been applied to the pool, so its template is built
-// if demanded, and otherwise upon the next request.
+// if demanded, and otherwise upon the next request. The pool and the rig
+// tables are compacted after that template, and otherwise after the block.
 void chaser_template::do_moved(bool settled) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -123,8 +123,18 @@ void chaser_template::do_moved(bool settled) NOEXCEPT
         return;
 
     ++moves_;
-    if (settled && is_nonzero(demand_))
-        build();
+    if (!settled)
+        return;
+
+    if (is_zero(demand_))
+    {
+        request_compaction();
+        do_compact();
+        return;
+    }
+
+    settled_ = true;
+    build();
 }
 
 void chaser_template::do_compact() NOEXCEPT
@@ -136,7 +146,7 @@ void chaser_template::do_compact() NOEXCEPT
 
     const auto& settings = node_settings().mine;
     const size_t interval = settings.compactor_blocks;
-    if (is_zero(interval) || is_nonzero(++organized_ % interval))
+    if (is_zero(interval) || is_nonzero(++blocks_ % interval))
         return;
 
     bool compacted{};
@@ -872,6 +882,11 @@ void chaser_template::do_build(const code& ec,
     replace(context, previous, *built, *txs, projection, detailed);
     moved_ = moves;
     complete(error::success);
+    if (std::exchange(settled_, false))
+    {
+        request_compaction();
+        do_compact();
+    }
 }
 
 // private

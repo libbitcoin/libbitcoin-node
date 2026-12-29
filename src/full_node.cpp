@@ -274,6 +274,11 @@ void full_node::build_successors(const template_projection::ptr& projection,
         std::move(handler));
 }
 
+void full_node::compact_pool() NOEXCEPT
+{
+    chaser_transaction_.compact_pool();
+}
+
 void full_node::subscribe_pool(pool_notifier&& handler) NOEXCEPT
 {
     chaser_transaction_.subscribe_pool(std::move(handler));

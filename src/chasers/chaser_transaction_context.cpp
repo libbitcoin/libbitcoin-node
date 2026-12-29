@@ -205,6 +205,13 @@ void chaser_transaction::do_compact() NOEXCEPT
         !query.is_coalesced() || context_.top != query.to_top_confirmed())
         return;
 
+    // Only rows that cannot confirm are removed, so none removed is kept.
+    if (!renew())
+    {
+        fault(database::error::integrity);
+        return;
+    }
+
     bool compacted{};
     database::pool_links kept{};
     const auto start = now();
@@ -230,12 +237,25 @@ void chaser_transaction::do_compact() NOEXCEPT
             marks.at(row) = relay_.marks.at(kept.at(row));
 
     relay_.marks = std::move(marks);
+    pool::algorithm::renumber(cover_.kept, kept);
+    for (auto& held: relay_.kept)
+        if (!held.templates.empty())
+            pool::algorithm::renumber(held, kept);
+
     estimate_.estimating = false;
+    resolution_ = {};
     ++compactions_;
+    cover_.due = true;
     context_.due = true;
     fire(events::pool_rows, query.pool_records());
     if (!sweep())
+    {
         fault(error::transaction25);
+        return;
+    }
+
+    if (!renew())
+        fault(database::error::integrity);
 }
 
 // Arrivals are held newest first, to the widest window that reads them.
@@ -271,11 +291,39 @@ bool chaser_transaction::sweep() NOEXCEPT
         database::context::from(context_.pool));
 
     report(pool_scan::context, start);
+    cover_.due = true;
     context_.due = !applied || is_nonzero(count);
     if (applied && is_nonzero(count))
         start_revalidation();
 
     return applied;
+}
+
+// Rows no longer confirmable leave, with rows they paid, and each confirmable
+// row not kept is asked: one pooled by block, reorganization or compact block,
+// or left without payment.
+bool chaser_transaction::renew() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    auto& query = archive();
+    if (!cover_.due || !pooling_)
+        return true;
+
+    size_t lacking{};
+    const auto start = now();
+    if (!query.pool.get_pool_kept(lacking, cover_.kept,
+        node_settings().pool.minimum_fee_rate_(), block_limit()))
+        return false;
+
+    using std::chrono::microseconds;
+    const auto elapsed = now() - start;
+    const auto span = std::chrono::duration_cast<microseconds>(elapsed).count();
+    LOGP("Pool kept (" << query.pool_records() << ") rows, (" << lacking
+        << ") not kept, in " << span << " usecs.");
+
+    cover_.due = false;
+    relay_.due = bit_all<uint64_t>;
+    return true;
 }
 
 // Rows left out by flags are revalidated once per change of flags, and rows
@@ -395,6 +443,7 @@ void chaser_transaction::do_revalidated(const tx_links_cptr& links,
     }
 
     follow(rows);
+    cover_.due = true;
 
     LOGN("Revalidated (" << count << ") of (" << links->size()
         << ") pooled txs.");
@@ -438,6 +487,8 @@ void chaser_transaction::do_scanned(bool mapped) NOEXCEPT
     }
 
     do_bump();
+    if (!renew())
+        fault(database::error::integrity);
 }
 
 // Block's parent becomes pool top with spenders set.
@@ -450,6 +501,7 @@ bool chaser_transaction::unvalidate(header_t link) NOEXCEPT
         return false;
 
     follow(rows);
+    cover_.due = true;
     context_.unvalidated = context_.unvalidated || is_nonzero(count);
     context_.due = context_.due || is_nonzero(count);
     return true;

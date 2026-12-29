@@ -150,6 +150,14 @@ void chaser_transaction::build_successors(
     POST(do_build_successors, projection, count, std::move(handler));
 }
 
+void chaser_transaction::compact_pool() NOEXCEPT
+{
+    if (closed())
+        return;
+
+    POST(do_compact);
+}
+
 void chaser_transaction::estimate(size_t target, estimate_mode mode,
     estimate_handler&& handler) NOEXCEPT
 {
@@ -308,7 +316,7 @@ void chaser_transaction::do_build_template(bool detailed,
     const auto txs = to_shared<database::template_txs>();
     const auto start = now();
     const auto ok = query.pool.get_pool_template(*built,
-        projection->projection, block_limit()) && (!detailed ||
+        projection->projection, resolution_, block_limit()) && (!detailed ||
         query.pool.get_template_txs(*txs, built->links));
 
     report(pool_scan::template_, start);
@@ -528,7 +536,8 @@ bool chaser_transaction::project(size_t count) NOEXCEPT
 
     const auto projected = held ?
         query.pool.get_pool_continuation(estimate_.projection, count, limit) :
-        query.pool.get_pool_projection(estimate_.projection, count, limit);
+        query.pool.get_pool_projection(estimate_.projection, resolution_,
+            count, limit);
 
     report(pool_scan::projection, start);
     estimate_.estimating = projected;

@@ -120,6 +120,9 @@ public:
     virtual void build_successors(const template_projection::ptr& projection,
         size_t count, successors_handler&& handler) NOEXCEPT;
 
+    /// Compact the pool of rows that cannot confirm.
+    virtual void compact_pool() NOEXCEPT;
+
     /// Subscribe to pool scans (notified on the transaction strand).
     virtual void subscribe_pool(pool_notifier&& handler) NOEXCEPT;
 

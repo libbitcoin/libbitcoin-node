@@ -118,6 +118,41 @@ inline chain::transaction::cptr spend_relative(const hash_digest& hash,
     });
 }
 
+// Spend of parent to count outputs of value, then spend of each to child value.
+inline chain::transaction_cptrs brood(uint32_t count, uint64_t value,
+    uint64_t child) NOEXCEPT
+{
+    const chain::point point{ parent().hash(false), 0u };
+    const chain::operations ops{ { chain::opcode::push_positive_1 } };
+    const chain::script spendable{ ops };
+    chain::transaction_cptrs out
+    {
+        std::make_shared<const chain::transaction>(chain::transaction
+        {
+            1u,
+            chain::inputs{ { point, chain::script{}, max_uint32 } },
+            chain::outputs(count, chain::output{ value, spendable }),
+            0u
+        })
+    };
+
+    const auto hash = out.front()->hash(false);
+    for (uint32_t index{}; index < count; ++index)
+    {
+        const chain::point spent{ hash, index };
+        out.push_back(std::make_shared<const chain::transaction>(
+            chain::transaction
+            {
+                1u,
+                chain::inputs{ { spent, chain::script{}, max_uint32 } },
+                chain::outputs{ { child, spendable } },
+                0u
+            }));
+    }
+
+    return out;
+}
+
 // A tx with an output of one push, two of which are not storable as a block.
 inline const chain::transaction& large_transaction() NOEXCEPT
 {
@@ -452,7 +487,7 @@ struct chaser_transaction_setup_fixture
         return count;
     }
 
-    // Relay events of fixture subscription, zero word marker completes wait.
+    // Relay events of fixture subscription, empty marker completes wait.
     struct relays
     {
         std::mutex mutex{};
@@ -476,7 +511,7 @@ struct chaser_transaction_setup_fixture
 
             const auto& relay = to_payload<chase::relay>(value);
             std::unique_lock lock{ out->mutex };
-            if (is_nonzero(relay.slots))
+            if (!relay.relayed->empty())
             {
                 out->events.push_back(relay);
                 return true;
@@ -508,7 +543,8 @@ struct chaser_transaction_setup_fixture
             relays_->marked = marked;
         }
 
-        node_.notify(node::error::success, chases::relay{ 0, 0 });
+        const auto marker = to_shared<chases::relay::items>();
+        node_.notify(node::error::success, chases::relay{ marker });
         arrived.wait();
         std::unique_lock lock{ relays_->mutex };
         return relays_->events.size();
@@ -522,12 +558,42 @@ struct chaser_transaction_setup_fixture
         relayed out{};
         std::unique_lock lock{ relays_->mutex };
         for (auto at = from; at < to; ++at)
-        {
-            const auto& event = relays_->events.at(at);
-            out.emplace_back(query_.get_tx_key(event.link), event.slots);
-        }
+            append(out, *relays_->events.at(at).relayed);
 
         return out;
+    }
+
+    // Each tx of the event once, with all slots it is relayed to.
+    void append(relayed& out, const chases::relay::items& items)
+    {
+        relayed event{};
+        for (const auto& item: items)
+        {
+            for (const auto& txs: item.txs)
+            {
+                for (const auto link: txs)
+                {
+                    const auto hash = query_.get_tx_key(link);
+                    const auto it = std::ranges::find(event, hash,
+                        &relayed::value_type::first);
+
+                    if (it == event.end())
+                        event.emplace_back(hash, item.slots);
+                    else
+                        it->second = bit_or(it->second, item.slots);
+                }
+            }
+        }
+
+        out.insert(out.end(), event.begin(), event.end());
+    }
+
+    // Items of the last relay event, once those notified have arrived.
+    chases::relay::items last_relay()
+    {
+        record();
+        std::unique_lock lock{ relays_->mutex };
+        return *relays_->events.back().relayed;
     }
 
     result submit_compact(const chain::transactions_cptr& txs,
@@ -1256,7 +1322,7 @@ struct chaser_transaction_limit_setup_fixture
         {
             config.network.enable_relay = true;
             config.node.currency_window_minutes = 0;
-            config.database.maximum_outcomes = 1;
+            config.database.maximum_outcomes = 3;
         })
     {
     }

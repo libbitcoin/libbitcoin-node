@@ -18,6 +18,115 @@
  */
 #include "../chasers/chaser_transaction_setup_fixture.hpp"
 
+// Announces every tx, as hashed from its link, so txs are not archived.
+class announce_accessor
+  : public protocol_transaction_out_106
+{
+public:
+    typedef std::shared_ptr<announce_accessor> ptr;
+
+    using protocol_transaction_out_106::protocol_transaction_out_106;
+    using protocol_transaction_out_106::do_announce;
+
+    static hash_digest to_hash(node::transaction_t link) NOEXCEPT
+    {
+        return sha256_hash(to_little_endian<uint64_t>(link));
+    }
+
+protected:
+    hash_digest tx_identifier(node::transaction_t link) const NOEXCEPT override
+    {
+        return to_hash(link);
+    }
+
+    bool is_relayed(uint64_t) const NOEXCEPT override
+    {
+        return true;
+    }
+};
+
+struct announce_setup_fixture
+  : p2p_setup_fixture
+{
+    using decision = std::shared_ptr<const chases::relay::items>;
+
+    // The decision to relay count templates of size txs, of links from first.
+    static decision decide(size_t first, size_t count, size_t size)
+    {
+        chases::relay::templates templates(count);
+        for (auto& txs: templates)
+        {
+            txs.resize(size);
+            for (auto& tx: txs)
+                tx = possible_narrow_cast<node::transaction_t>(first++);
+        }
+
+        return to_shared(chases::relay::items{ { std::move(templates), 0 } });
+    }
+
+    // Hashes of the next count inventories, in one list for each.
+    std::vector<hashes> announced(size_t count)
+    {
+        std::vector<hashes> out(count);
+        for (auto& set: out)
+        {
+            const auto message = peer::inventory::deserialize(
+                peer::level::maximum_protocol,
+                receive(peer::inventory::command));
+
+            if (!message)
+                return {};
+
+            for (const auto& item: message->items)
+                set.push_back(item.hash);
+        }
+
+        return out;
+    }
+
+    // Hashes by which templates of a decision are announced.
+    static std::vector<hashes> to_hashes(const decision& relayed)
+    {
+        std::vector<hashes> out{};
+        for (const auto& txs: relayed->front().txs)
+        {
+            out.emplace_back();
+            for (const auto link: txs)
+                out.back().push_back(announce_accessor::to_hash(link));
+        }
+
+        return out;
+    }
+
+    // Announce both decisions in one strand turn, to the peer once connected.
+    void announce(const decision& first, const decision& second)
+    {
+        std::promise<code> subscribed{};
+        const auto session = std::make_shared<node::session_inbound>(node_, 0u);
+        node_.subscribe_connect([=](const code& ec,
+            const network::channel::ptr& channel) NOEXCEPT
+        {
+            if (ec)
+                return false;
+
+            network::io::post(channel->strand(), [=]() NOEXCEPT
+            {
+                const auto out = channel->attach<announce_accessor>(session);
+                out->start();
+                out->do_announce(first);
+                out->do_announce(second);
+            });
+
+            return false;
+        }, [&](const code& ec, object_key) NOEXCEPT
+        {
+            subscribed.set_value(ec);
+        });
+
+        BC_REQUIRE(!subscribed.get_future().get());
+    }
+};
+
 BC_AUTO_TEST_SUITE(protocol_transaction_tests)
 
 // protocol_transaction_in
@@ -705,7 +814,7 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__relay_event__missing_tx_70001__no
     BC_REQUIRE(handshake(0, peer::level::bip37, true));
     BC_REQUIRE(!received_before_pong(peer::inventory::command));
 
-    node_.notify(node::error::success, chases::relay{ node::transaction_t{ 42 }, max_uint64 });
+    node_.notify(node::error::success, chases::relay{ to_shared(chases::relay::items{ { { { 42 } }, max_uint64 } }) });
 
     // The announcement of a subsequent tx orders the missing tx event.
     const auto tx = spend(parent_value);
@@ -723,7 +832,7 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__relay_event__missing_tx_70013__no
     BC_REQUIRE(handshake(0, peer::level::maximum_protocol, true));
     BC_REQUIRE(!received_before_pong(peer::inventory::command));
 
-    node_.notify(node::error::success, chases::relay{ node::transaction_t{ 42 }, max_uint64 });
+    node_.notify(node::error::success, chases::relay{ to_shared(chases::relay::items{ { { { 42 } }, max_uint64 } }) });
 
     // The announcement of a subsequent tx orders the missing tx event.
     const auto tx = spend(parent_value);
@@ -734,6 +843,57 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__relay_event__missing_tx_70013__no
     BC_REQUIRE(message);
     BC_REQUIRE_EQUAL(message->items.size(), one);
     BC_REQUIRE(message->items.front().hash == tx->hash(false));
+}
+
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__relay_event__child_pays_for_parent__one_inventory, chaser_transaction_pooling_setup_fixture)
+{
+    const auto low = spend(parent_value - 1'000);
+    const auto high = spend(low->hash(false), parent_value - 21'000);
+    const auto connected = handshake(0, peer::level::maximum_protocol, true);
+    send(peer::fee_filter{ 100'000 }, peer::level::maximum_protocol);
+    const auto premature = received_before_pong(peer::inventory::command);
+    const auto submitted = submit(package({ low, high })).first;
+    const auto message = peer::inventory::deserialize(peer::level::maximum_protocol, receive(peer::inventory::command));
+    BC_REQUIRE(connected);
+    BC_REQUIRE(!premature);
+    BC_REQUIRE_EQUAL(submitted, node::error::success);
+    BC_REQUIRE(message);
+    BC_REQUIRE_EQUAL(message->items.size(), two);
+    BC_REQUIRE(message->items.front().hash == low->hash(false));
+    BC_REQUIRE(message->items.back().hash == high->hash(false));
+}
+
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__do_announce__templates__inventory_of_each_in_order, announce_setup_fixture)
+{
+    const auto relayed = decide(0, 3, 2);
+    announce(relayed, decide(6, 0, 0));
+    const auto connected = handshake();
+    const auto actual = announced(3);
+    BC_REQUIRE(connected);
+    BC_REQUIRE(actual == to_hashes(relayed));
+}
+
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__do_announce__two_decisions__not_combined, announce_setup_fixture)
+{
+    const auto first = decide(0, 1, 2);
+    const auto second = decide(2, 1, 1);
+    announce(first, second);
+    const auto connected = handshake();
+    const auto actual = announced(2);
+    BC_REQUIRE(connected);
+    BC_REQUIRE_EQUAL(actual.size(), two);
+    BC_REQUIRE(actual.front() == to_hashes(first).front());
+    BC_REQUIRE(actual.back() == to_hashes(second).front());
+}
+
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__do_announce__large_pool__all_within_default_backlog, announce_setup_fixture)
+{
+    const auto relayed = decide(0, 12, 16'000);
+    announce(relayed, decide(192'000, 1, 1));
+    const auto connected = handshake();
+    const auto actual = announced(12);
+    BC_REQUIRE(connected);
+    BC_REQUIRE(actual == to_hashes(relayed));
 }
 
 BC_FIXTURE_TEST_CASE(protocol_transaction_out__stale_event__became_current__fee_filter, chaser_transaction_relay_setup_fixture)
