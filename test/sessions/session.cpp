@@ -187,7 +187,7 @@ struct session_outbound_setup_fixture
         const auto port = std::to_string(acceptor_.local_endpoint().port());
         const auto flags = std::to_string(services);
         const auto entry = "127.0.0.1:" + port + "/0/" + flags;
-        std::ofstream{ config_.network.file() } << entry << std::endl;
+        std::ofstream{ config_.network.hosts_file() } << entry << std::endl;
 
         std::promise<code> started{};
         node_.start([&](const code& ec) NOEXCEPT

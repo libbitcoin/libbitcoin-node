@@ -43,7 +43,7 @@ public:
         maximum_requests_(system::possible_wide_cast<size_t>(
             session->network_settings().maximum_requests)),
         request_timer_(system::emplace_shared<network::deadline>(session->log,
-            channel->strand(), session->network_settings().request_timeout()))
+            channel->strand(), session->network_settings().peer_request_timeout()))
     {
     }
 
