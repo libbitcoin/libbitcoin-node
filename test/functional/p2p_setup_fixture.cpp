@@ -416,4 +416,21 @@ bool p2p_compact_candidate_setup_fixture::candidate(node::query& query) NOEXCEPT
         query.push_candidate(query.to_header(header2.hash()));
 }
 
+bool p2p_compact_deferred_setup_fixture::deferred(node::query& query) NOEXCEPT
+{
+    const system::settings bitcoin{ chain::selection::mainnet };
+    const auto& genesis = bitcoin.genesis_block.header();
+    const auto& header1 = block1().header();
+    const auto& header2 = block2().header();
+    const auto work1 = genesis.proof() + header1.proof();
+    const auto work2 = work1 + header2.proof();
+    const database::context context1{ 0, 1, genesis.timestamp() };
+    const database::context context2{ 0, 2, header1.timestamp() };
+    database::header_link link{};
+    return query.set(header1, context1, work1, false) &&
+        query.push_candidate(query.to_header(header1.hash())) &&
+        !query.set_code(link, header2, context2, work2, false, true) &&
+        query.push_candidate(link);
+}
+
 BC_POP_WARNING()

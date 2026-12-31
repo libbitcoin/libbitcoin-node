@@ -258,6 +258,21 @@ struct chaser_download_compact_deferred_setup_fixture
     }
 };
 
+// Unassociated candidate block 1 below compact block 2, deferral unexpiring.
+struct chaser_download_compact_parent_setup_fixture
+  : chaser_download_setup_fixture
+{
+    inline chaser_download_compact_parent_setup_fixture()
+      : chaser_download_setup_fixture(
+            p2p_compact_deferred_setup_fixture::deferred,
+            [](configuration& config)
+            {
+                config.node.compact_timeout_seconds = max_uint16;
+            })
+    {
+    }
+};
+
 BC_POP_WARNING()
 
 namespace peer = network::messages::peer;
@@ -577,6 +592,25 @@ BC_FIXTURE_TEST_CASE(chaser_download__get_unfilled__returned__issued_to_all, cha
     BC_REQUIRE(await(download));
     BC_REQUIRE_EQUAL(download.count, one);
     BC_REQUIRE(get_hashes().map->exists(hash));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_download__get_unfilled__purging__empty_and_download_on_purged, chaser_download_compact_parent_setup_fixture)
+{
+    subscribe();
+    auto work = get_hashes();
+    node_.notify({}, chases::regressed{ 0 });
+
+    chases::purge purge{};
+    BC_REQUIRE(await(purge));
+
+    const auto unfilled = get_unfilled(p2p_compact_setup_fixture::block2().hash());
+    BC_REQUIRE(!unfilled.ec);
+    BC_REQUIRE(unfilled.map->empty());
+    work.racer.reset();
+
+    chases::download download{};
+    BC_REQUIRE(await(download));
+    BC_REQUIRE_EQUAL(download.count, two);
 }
 
 BC_AUTO_TEST_SUITE_END()

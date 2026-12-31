@@ -220,7 +220,13 @@ void protocol_header_in_70014::collect(const compact_block& message,
     BC_ASSERT(stranded());
     const auto& query = archive();
     if (!query.is_candidate_extension(link))
+    {
+        // Candidate not on confirmed top is downloaded instead.
+        if (query.is_candidate_header(link) && !query.is_associated(link))
+            get_unfilled(link, BIND(handle_unfilled, _1, _2, _3));
+
         return;
+    }
 
     chain::context ctx{};
     if (!query.get_context(ctx, link))
