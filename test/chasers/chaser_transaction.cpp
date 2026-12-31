@@ -922,6 +922,17 @@ struct chaser_transaction_revalidation_fixture
         });
     }
 
+    // True if the tx has a present pool row (read on the strand).
+    bool present(const database::tx_link& link)
+    {
+        return chaser_.run([&]() NOEXCEPT
+        {
+            const auto row = store_.pool.first(link);
+            return !row.is_terminal() && pool::algorithm::is_present(
+                store_.pool_index.cells.at(row.value));
+        });
+    }
+
     configuration config_;
     node::store store_;
     node::query query_;
@@ -973,6 +984,40 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__revalidated__rival_confirmed_before_app
     BC_REQUIRE_EQUAL(settled, 3u);
     BC_REQUIRE(!node_.suspended());
     BC_REQUIRE(compacted);
+}
+
+// A block tx and its pooled spender each spend a block output.
+BC_FIXTURE_TEST_CASE(chaser_transaction__revalidated__spender_of_unvalidated_parent__passed_with_parent, chaser_transaction_revalidation_fixture)
+{
+    const auto first = spend(parent_value - 1'000);
+    const auto second = spend(first->hash(false), parent_value - 3'000);
+    const auto third = spend(second->hash(false), parent_value - 5'000);
+    const auto opened = flush();
+    const auto result = submit(package({ first, second, third }));
+    const auto link = query_.to_tx(third->hash(false));
+    const auto block = push({ first, second });
+    chaser_.organized(block);
+    const auto raised = flush();
+    const auto popped = query_.pop_confirmed() && query_.pop_candidate();
+    chaser_.reorganized(block);
+    const auto lowered = flush();
+    const auto unvalidated = !present(link);
+    chaser_.compute();
+    chaser_.await_held();
+    chaser_.release();
+    const auto settled = flush();
+
+    BC_REQUIRE_EQUAL(opened, 2u);
+    BC_REQUIRE_EQUAL(result.first, node::error::success);
+    BC_REQUIRE(!block.is_terminal());
+    BC_REQUIRE_EQUAL(raised, 3u);
+    BC_REQUIRE(popped);
+    BC_REQUIRE_EQUAL(lowered, 2u);
+    BC_REQUIRE(unvalidated);
+    BC_REQUIRE_EQUAL(chaser_.passed(), 2u);
+    BC_REQUIRE_EQUAL(settled, 2u);
+    BC_REQUIRE(present(query_.to_tx(second->hash(false))));
+    BC_REQUIRE(present(link));
 }
 
 BC_AUTO_TEST_SUITE_END()
