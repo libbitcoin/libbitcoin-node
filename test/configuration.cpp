@@ -79,14 +79,14 @@ BC_AUTO_TEST_CASE(configuration__initialize__mainnet__success_peer_identifier_ma
 {
     node::configuration instance(chain::selection::mainnet);
     BC_REQUIRE(!instance.initialize());
-    BC_REQUIRE_EQUAL(instance.network.peer.identifier, 0xd9b4bef9_u32);
+    BC_REQUIRE_EQUAL(instance.network.p2ps.identifier, 0xd9b4bef9_u32);
 }
 
 BC_AUTO_TEST_CASE(configuration__initialize__signet__success_peer_identifier_signet_magic)
 {
     node::configuration instance(chain::selection::signet);
     BC_REQUIRE(!instance.initialize());
-    BC_REQUIRE_EQUAL(instance.network.peer.identifier, 0x40cf030a_u32);
+    BC_REQUIRE_EQUAL(instance.network.p2ps.identifier, 0x40cf030a_u32);
 }
 
 BC_AUTO_TEST_CASE(configuration__initialize__custom_signet__success_peer_identifier_challenge_magic)
@@ -94,7 +94,7 @@ BC_AUTO_TEST_CASE(configuration__initialize__custom_signet__success_peer_identif
     node::configuration instance(chain::selection::signet);
     instance.bitcoin.signet_challenge = system::config::script{ "1" };
     BC_REQUIRE(!instance.initialize());
-    BC_REQUIRE_EQUAL(instance.network.peer.identifier, from_little_endian<uint32_t>(bitcoin_hash(base16_chunk("0151"))));
+    BC_REQUIRE_EQUAL(instance.network.p2ps.identifier, from_little_endian<uint32_t>(bitcoin_hash(base16_chunk("0151"))));
 }
 
 BC_AUTO_TEST_CASE(configuration__initialize__signet_without_bip141__signet_unwitnessed)
