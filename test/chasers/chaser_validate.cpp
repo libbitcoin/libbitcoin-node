@@ -1308,6 +1308,43 @@ struct validate_silent_drain_accessor
     bool requested_{};
 };
 
+// Fails the first silent drain, as does a full disk.
+struct validate_silent_failure_accessor
+  : chaser_validate
+{
+    validate_silent_failure_accessor(full_node& node) NOEXCEPT
+      : chaser_validate(node)
+    {
+    }
+
+    void drain() NOEXCEPT
+    {
+        process_silent_batch(true);
+    }
+
+    void join() NOEXCEPT
+    {
+        stopping(network::error::service_stopped);
+        stop();
+    }
+
+    code fault(const code& ec) NOEXCEPT override
+    {
+        faulted_ = ec;
+        return ec;
+    }
+
+    code do_process_silent_batch(bool bank) NOEXCEPT override
+    {
+        if (!faulted_)
+            return node::error::batch7;
+
+        return chaser_validate::do_process_silent_batch(bank);
+    }
+
+    code faulted_{};
+};
+
 // Handles events directly and records the branch point of regression.
 struct validate_regress_accessor
   : chaser_validate
@@ -1529,6 +1566,20 @@ BC_FIXTURE_TEST_CASE(chaser_validate__process_silent_batch__residual_request_dur
     instance.join();
     BC_REQUIRE(instance.requested_);
     BC_REQUIRE(database::is_scanned(state(validate_matured().back())));
+    BC_REQUIRE(database::is_scanned(state(validate_matured().front())));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__process_silent_batch__request_following_failed_drain__drained, validate_silent_noncandidates_fixture)
+{
+    const auto link = query_.to_header(validate_matured().front().hash());
+    BC_REQUIRE(query_.set_presilent(link, false));
+
+    validate_silent_failure_accessor instance{ node_ };
+    instance.drain();
+    instance.drain();
+    BC_REQUIRE(await([&]() { return is_zero(query_.presilent_records(false)); }));
+    instance.join();
+    BC_REQUIRE_EQUAL(instance.faulted_, node::error::batch7);
     BC_REQUIRE(database::is_scanned(state(validate_matured().front())));
 }
 

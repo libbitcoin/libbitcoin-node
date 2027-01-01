@@ -352,6 +352,8 @@ void chaser_validate::drain_silent_batch(bool residual) NOEXCEPT
 
     if (ec)
     {
+        // Return to bank, as its blocks are valid and so not banked again.
+        silent_bank_.store(bank);
         fault(ec);
         return;
     }
