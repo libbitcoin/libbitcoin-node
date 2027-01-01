@@ -135,11 +135,11 @@ code chaser_validate::do_process_batch(bool bank, bool startup) NOEXCEPT
 
         const auto elapsed = network::logger::now() - start;
         const auto count = duration_cast<seconds>(elapsed).count();
-        const auto duration = limit<size_t>(count);
-        fire(events::ecdsa_secs, duration);
+        fire(events::ecdsa_secs, limit<size_t>(count));
         if (!startup)
         {
-            LOGN(log_rate("Verify ecdsa.....", ecdsa, duration, used_gpu));
+            LOGN(log_rate("Verify ecdsa.....", ecdsa,
+                duration_cast<milliseconds>(elapsed), used_gpu));
         }
 
         if (!mark_invalids(prevalids, fails, startup))
@@ -160,11 +160,11 @@ code chaser_validate::do_process_batch(bool bank, bool startup) NOEXCEPT
 
         const auto elapsed = network::logger::now() - start;
         const auto count = duration_cast<seconds>(elapsed).count();
-        const auto duration = limit<size_t>(count);
-        fire(events::schnorr_secs, duration);
+        fire(events::schnorr_secs, limit<size_t>(count));
         if (!startup)
         {
-            LOGN(log_rate("Verify schnorr...", schnorr, duration, used_gpu));
+            LOGN(log_rate("Verify schnorr...", schnorr,
+                duration_cast<milliseconds>(elapsed), used_gpu));
         }
 
         if (!mark_invalids(prevalids, fails, startup))
@@ -304,11 +304,12 @@ bool chaser_validate::is_silent_empty() const NOEXCEPT
 }
 
 std::string chaser_validate::log_rate(const std::string& name,
-    size_t signatures, size_t milliseconds, bool gpu) const NOEXCEPT
+    size_t signatures, const milliseconds& elapsed, bool gpu) const NOEXCEPT
 {
-    const auto rate = (signatures * 1000u) / greater(milliseconds, one);
+    const auto msecs = limit<size_t>(elapsed.count());
+    const auto rate = (signatures * 1000u) / greater(msecs, one);
     return std::format("{} ({} / {} ms) = {} sps on {}", name, signatures,
-        milliseconds, rate, gpu ? "gpu" : "cpu");
+        msecs, rate, gpu ? "gpu" : "cpu");
 }
 
 // Silent batch.
@@ -406,9 +407,9 @@ code chaser_validate::do_process_silent_batch(bool bank) NOEXCEPT
     {
         const auto elapsed = network::logger::now() - start;
         const auto count = duration_cast<seconds>(elapsed).count();
-        const auto duration = limit<size_t>(count);
-        fire(events::silent_secs, duration);
-        LOGN(log_rate("Compute silent...", rows, duration, used_gpu));
+        fire(events::silent_secs, limit<size_t>(count));
+        LOGN(log_rate("Compute silent...", rows,
+            duration_cast<milliseconds>(elapsed), used_gpu));
     }
 
     // Purge presilents before silents.
