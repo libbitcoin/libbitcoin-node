@@ -38,9 +38,11 @@ settings::transaction_pool::transaction_pool() NOEXCEPT
 // The configured rate is btc/vkb, as reported to clients (see relayfee).
 uint64_t settings::transaction_pool::minimum_fee_rate_() const NOEXCEPT
 {
-    // Ceilinged, as a configured minimum is not rounded down.
-    return to_ceilinged_integer<uint64_t>(minimum_fee_rate *
+    const auto rate = to_rounded_integer<uint64_t>(minimum_fee_rate *
         chain::satoshi_per_bitcoin);
+
+    // A configured minimum is never rounded to zero.
+    return is_zero(rate) && minimum_fee_rate > 0.0 ? 1_u64 : rate;
 }
 
 network::steady_clock::duration
