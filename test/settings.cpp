@@ -127,6 +127,34 @@ BC_AUTO_TEST_CASE(settings__node__signet_context__expected)
     BC_REQUIRE_EQUAL(node.batch_verify, 1'000'000_u64);
 }
 
+BC_AUTO_TEST_CASE(settings__minimum_fee_rate__zero__0)
+{
+    node::settings node{};
+    node.pool.minimum_fee_rate = 0.0;
+    BC_REQUIRE_EQUAL(node.pool.minimum_fee_rate_(), 0_u64);
+}
+
+BC_AUTO_TEST_CASE(settings__minimum_fee_rate__0_00001__1000)
+{
+    node::settings node{};
+    node.pool.minimum_fee_rate = 0.00001;
+    BC_REQUIRE_EQUAL(node.pool.minimum_fee_rate_(), 1'000_u64);
+}
+
+BC_AUTO_TEST_CASE(settings__minimum_fee_rate__0_00051__51000)
+{
+    node::settings node{};
+    node.pool.minimum_fee_rate = 0.00051;
+    BC_REQUIRE_EQUAL(node.pool.minimum_fee_rate_(), 51'000_u64);
+}
+
+BC_AUTO_TEST_CASE(settings__minimum_fee_rate__below_half_satoshi__1)
+{
+    node::settings node{};
+    node.pool.minimum_fee_rate = 0.000000004;
+    BC_REQUIRE_EQUAL(node.pool.minimum_fee_rate_(), 1_u64);
+}
+
 BC_AUTO_TEST_CASE(settings__services_provided__default__network_witness_v2)
 {
     const node::settings node{};
