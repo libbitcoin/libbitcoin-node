@@ -57,64 +57,51 @@ code chaser_validate::start_batch() NOEXCEPT
 
 void chaser_validate::process_batch(bool residual) NOEXCEPT
 {
-    // Cheap pre-test, retested in critical section.
+    network::io::post(batch_strand_, BIND(drain_batch, residual));
+}
+
+void chaser_validate::drain_batch(bool residual) NOEXCEPT
+{
+    BC_ASSERT(batch_strand_.running_in_this_thread());
+
     if (closed() || !is_mature(residual))
         return;
 
-    // Claim the drain (at most one, losers rely on the winner).
-    if (draining_.exchange(true))
-        return;
+    // Admit arriving commits to the other bank (changed only on this strand).
+    const auto bank = bank_.load();
+    bank_.store(!bank);
 
-    // Retest under claim, another drain may have just emptied bank. Losers
-    // commit before testing, so retest after each drain observes commits that
-    // lost claim during it.
-    while (!closed() && is_mature(residual || is_residual()))
+    // Wait for in-flight commits to bank to complete or abandon on close.
+    // Bounded: writer epoch spans only per-block slab commit, and arriving
+    // commits go to other bank.
+    while (is_nonzero(writers_.at(to_int<size_t>(bank)).load()))
     {
-        // Admit arriving commits to the other bank (changed only under claim).
-        const auto bank = bank_.load();
-        bank_.store(!bank);
-
-        // Wait for in-flight commits to bank to complete or abandon on close.
-        // Bounded: writer epoch spans only per-block slab commit, and arriving
-        // commits go to other bank.
-        while (is_nonzero(writers_.at(to_int<size_t>(bank)).load()))
-        {
-            if (closed())
-            {
-                draining_.store(false);
-                return;
-            }
-
-            std::this_thread::yield();
-        }
-
-        // Bank is now quiescent (no writers admitted, none in flight).
-        // ====================================================================
-
-        const auto ec = do_process_batch(bank, false);
-        if (ec == network::error::operation_canceled)
-        {
-            draining_.store(false);
+        if (closed())
             return;
-        }
 
-        if (ec)
-        {
-            draining_.store(false);
-            fault(ec);
-            return;
-        }
-
-        // ====================================================================
-
-        // Log only when batch executes (non-verbose).
-        log_captures();
+        std::this_thread::yield();
     }
 
-    draining_.store(false);
+    // Bank is now quiescent (no writers admitted, none in flight).
+    // ========================================================================
+
+    const auto ec = do_process_batch(bank, false);
+    if (ec == network::error::operation_canceled)
+        return;
+
+    if (ec)
+    {
+        fault(ec);
+        return;
+    }
+
+    // ========================================================================
+
+    // Log only when batch executes (non-verbose).
+    log_captures();
 }
 
-// Guarded by the drain claim (or single-threaded at startup).
+// Guarded by the drain strand (or single-threaded at startup).
 code chaser_validate::do_process_batch(bool bank, bool startup) NOEXCEPT
 {
     auto& query = archive();
@@ -135,11 +122,11 @@ code chaser_validate::do_process_batch(bool bank, bool startup) NOEXCEPT
 
         const auto elapsed = network::logger::now() - start;
         const auto count = duration_cast<seconds>(elapsed).count();
-        const auto duration = limit<size_t>(count);
-        fire(events::ecdsa_secs, duration);
+        fire(events::ecdsa_secs, limit<size_t>(count));
         if (!startup)
         {
-            LOGN(log_rate("Verify ecdsa.....", ecdsa, duration, used_gpu));
+            LOGN(log_rate("Verify ecdsa.....", ecdsa,
+                duration_cast<milliseconds>(elapsed), used_gpu));
         }
 
         if (!mark_invalids(prevalids, fails, startup))
@@ -160,11 +147,11 @@ code chaser_validate::do_process_batch(bool bank, bool startup) NOEXCEPT
 
         const auto elapsed = network::logger::now() - start;
         const auto count = duration_cast<seconds>(elapsed).count();
-        const auto duration = limit<size_t>(count);
-        fire(events::schnorr_secs, duration);
+        fire(events::schnorr_secs, limit<size_t>(count));
         if (!startup)
         {
-            LOGN(log_rate("Verify schnorr...", schnorr, duration, used_gpu));
+            LOGN(log_rate("Verify schnorr...", schnorr,
+                duration_cast<milliseconds>(elapsed), used_gpu));
         }
 
         if (!mark_invalids(prevalids, fails, startup))
@@ -304,11 +291,12 @@ bool chaser_validate::is_silent_empty() const NOEXCEPT
 }
 
 std::string chaser_validate::log_rate(const std::string& name,
-    size_t signatures, size_t milliseconds, bool gpu) const NOEXCEPT
+    size_t signatures, const milliseconds& elapsed, bool gpu) const NOEXCEPT
 {
-    const auto rate = (signatures * 1000u) / greater(milliseconds, one);
+    const auto msecs = limit<size_t>(elapsed.count());
+    const auto rate = (signatures * 1000u) / greater(msecs, one);
     return std::format("{} ({} / {} ms) = {} sps on {}", name, signatures,
-        milliseconds, rate, gpu ? "gpu" : "cpu");
+        msecs, rate, gpu ? "gpu" : "cpu");
 }
 
 // Silent batch.
@@ -333,59 +321,48 @@ code chaser_validate::start_silent_batch() NOEXCEPT
 
 void chaser_validate::process_silent_batch(bool residual) NOEXCEPT
 {
-    // Cheap pre-test, retested in critical section.
+    network::io::post(silent_strand_, BIND(drain_silent_batch, residual));
+}
+
+void chaser_validate::drain_silent_batch(bool residual) NOEXCEPT
+{
+    BC_ASSERT(silent_strand_.running_in_this_thread());
+
     if (closed() || !is_silent_mature(residual))
         return;
 
-    // Claim the drain (at most one, losers rely on the winner).
-    if (silent_draining_.exchange(true))
-        return;
+    // Admit arriving commits to the other bank (changed only on this strand).
+    const auto bank = silent_bank_.load();
+    silent_bank_.store(!bank);
 
-    // Retest under claim, another drain may have just emptied bank. Losers
-    // commit before testing, so retest after each drain observes commits that
-    // lost claim during it.
-    while (!closed() && is_silent_mature(residual || is_residual()))
+    // Wait for in-flight commits to bank to complete or abandon on close.
+    while (is_nonzero(silent_writers_.at(to_int<size_t>(bank)).load()))
     {
-        // Admit arriving commits to the other bank (changed only under claim).
-        const auto bank = silent_bank_.load();
-        silent_bank_.store(!bank);
-
-        // Wait for in-flight commits to bank to complete or abandon on close.
-        while (is_nonzero(silent_writers_.at(to_int<size_t>(bank)).load()))
-        {
-            if (closed())
-            {
-                silent_draining_.store(false);
-                return;
-            }
-
-            std::this_thread::yield();
-        }
-
-        // Bank is now quiescent (no writers admitted, none in flight).
-        // ====================================================================
-
-        const auto ec = do_process_silent_batch(bank);
-        if (ec == network::error::operation_canceled)
-        {
-            silent_draining_.store(false);
+        if (closed())
             return;
-        }
 
-        if (ec)
-        {
-            silent_draining_.store(false);
-            fault(ec);
-            return;
-        }
-
-        // ====================================================================
+        std::this_thread::yield();
     }
 
-    silent_draining_.store(false);
+    // Bank is now quiescent (no writers admitted, none in flight).
+    // ========================================================================
+
+    const auto ec = do_process_silent_batch(bank);
+    if (ec == network::error::operation_canceled)
+        return;
+
+    if (ec)
+    {
+        // Return to bank, as its blocks are valid and so not banked again.
+        silent_bank_.store(bank);
+        fault(ec);
+        return;
+    }
+
+    // ========================================================================
 }
 
-// Guarded by the drain claim (or single-threaded at startup).
+// Guarded by the drain strand (or single-threaded at startup).
 code chaser_validate::do_process_silent_batch(bool bank) NOEXCEPT
 {
     auto& query = archive();
@@ -406,9 +383,9 @@ code chaser_validate::do_process_silent_batch(bool bank) NOEXCEPT
     {
         const auto elapsed = network::logger::now() - start;
         const auto count = duration_cast<seconds>(elapsed).count();
-        const auto duration = limit<size_t>(count);
-        fire(events::silent_secs, duration);
-        LOGN(log_rate("Compute silent...", rows, duration, used_gpu));
+        fire(events::silent_secs, limit<size_t>(count));
+        LOGN(log_rate("Compute silent...", rows,
+            duration_cast<milliseconds>(elapsed), used_gpu));
     }
 
     // Purge presilents before silents.

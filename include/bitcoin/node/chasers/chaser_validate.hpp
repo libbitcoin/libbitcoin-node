@@ -92,12 +92,13 @@ protected:
     virtual void notify_block(const code& ec, size_t height,
         const header_link& link, bool bypass, bool startup=false) NOEXCEPT;
 
-    /// Batching (lock-free, self-serviced by completing pool threads).
+    /// Batching (lock-free, drained in order of request on own strand).
     /// Batch state is store: sig tables carry rows, prevalid table carries
     /// per-block link set (write-through, crash-durable).
     /// Tables are banked, commits fill one bank while other drains.
     virtual code start_batch() NOEXCEPT;
     virtual void process_batch(bool residual) NOEXCEPT;
+    virtual void drain_batch(bool residual) NOEXCEPT;
     virtual code do_process_batch(bool bank, bool startup) NOEXCEPT;
     virtual code purge_batch(bool bank) NOEXCEPT;
     virtual bool mark_valids(header_links& prevalids, bool startup) NOEXCEPT;
@@ -113,6 +114,7 @@ protected:
     /// which their blocks can be confirmed if also valid.
     virtual code start_silent_batch() NOEXCEPT;
     virtual void process_silent_batch(bool residual) NOEXCEPT;
+    virtual void drain_silent_batch(bool residual) NOEXCEPT;
     virtual code do_process_silent_batch(bool bank) NOEXCEPT;
     virtual bool commit_silent_batch(const header_link& link,
         const system::chain::block& block) NOEXCEPT;
@@ -164,23 +166,23 @@ private:
     bool is_silent_mature(bool residual) NOEXCEPT;
     bool is_silent_empty() const NOEXCEPT;
     std::string log_rate(const std::string& name, size_t signatures,
-        size_t milliseconds, bool gpu) const NOEXCEPT;
+        const network::milliseconds& elapsed, bool gpu) const NOEXCEPT;
 
     // This is not thread safe.
     network::threadpool validation_threadpool_;
 
     // These are thread safe.
     network::io::strand validation_strand_;
+    network::io::strand batch_strand_;
+    network::io::strand silent_strand_;
     atomic_counter validate_backlog_{};
     solo_spans validating_{};
     std::atomic_bool disk_recovering_{};
     std::atomic_bool window_archived_{};
     std::atomic_bool maximum_posted_{};
     ////std::atomic_bool verifying_{};
-    std::atomic_bool draining_{};
     std::atomic_bool bank_{};
     std::array<atomic_counter, two> writers_{};
-    std::atomic_bool silent_draining_{};
     std::atomic_bool silent_bank_{};
     std::array<atomic_counter, two> silent_writers_{};
     counters counters_{};

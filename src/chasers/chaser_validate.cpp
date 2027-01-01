@@ -33,12 +33,14 @@ using namespace std::placeholders;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
-// Independent threadpool and strand (base class strand uses network pool).
+// Independent threadpool and strands (base class strand uses network pool).
 chaser_validate::chaser_validate(full_node& node) NOEXCEPT
   : chaser(node),
     validation_threadpool_(node.node_settings().threads_(),
         node.node_settings().thread_priority_()),
     validation_strand_(validation_threadpool_.service().get_executor()),
+    batch_strand_(validation_threadpool_.service().get_executor()),
+    silent_strand_(validation_threadpool_.service().get_executor()),
     subsidy_interval_(node.system_settings().subsidy_interval_blocks),
     initial_subsidy_(node.system_settings().initial_subsidy()),
     signet_challenge_(node.system_settings().signet_challenge),
@@ -155,10 +157,6 @@ bool chaser_validate::handle_chase(const code&, event_value value) NOEXCEPT
         }
         case chase::windowed:
         {
-            // Called directly (not posted): drain must never depend on
-            // scheduling, which saturated validations can exhaust for entire
-            // window (strand for admission-side control, never for
-            // release-side).
             process_batch(is_residual());
             process_silent_batch(is_residual());
             break;
@@ -326,7 +324,7 @@ void chaser_validate::complete_block(const code& ec, const header_link& link,
         notify_block({}, height, link, bypass);
     }
 
-    // Batch jobs (self-serviced from any thread).
+    // Batch jobs.
     // ------------------------------------------------------------------------
 
     if (closed())

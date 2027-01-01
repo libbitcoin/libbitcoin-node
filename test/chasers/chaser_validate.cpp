@@ -1195,7 +1195,42 @@ struct validate_noncandidates_fixture
     }
 };
 
-// Commits prevalid to admitting bank, loses drain claim during first drain,
+struct validate_noncandidates_cpu_fixture
+  : validate_setup_fixture
+{
+    validate_noncandidates_cpu_fixture()
+      : validate_setup_fixture(validate_noncandidates,
+            [](configuration& config)
+            {
+                config.node.use_gpu = false;
+                config.node.batch_verify = 1;
+                config.node.cpu_batch_verify = true;
+            })
+    {
+    }
+};
+
+static bool validate_matured_noncandidates(node::query& query)
+{
+    uint32_t height{};
+    for (const auto& block: validate_matured())
+        if (!validate_silent_store(query, block, ++height))
+            return false;
+
+    return true;
+}
+
+struct validate_silent_noncandidates_fixture
+  : validate_setup_fixture
+{
+    validate_silent_noncandidates_fixture()
+      : validate_setup_fixture(validate_matured_noncandidates,
+            validate_silent_batched)
+    {
+    }
+};
+
+// Commits prevalid to admitting bank and requests its drain during the first,
 // as completing validation does.
 struct validate_drain_accessor
   : chaser_validate
@@ -1205,16 +1240,22 @@ struct validate_drain_accessor
     {
     }
 
-    void drain() NOEXCEPT
+    void drain(bool residual) NOEXCEPT
     {
-        process_batch(true);
+        process_batch(residual);
+    }
+
+    void join() NOEXCEPT
+    {
+        stopping(network::error::service_stopped);
+        stop();
     }
 
     code do_process_batch(bool bank, bool startup) NOEXCEPT override
     {
-        if (!lost_)
+        if (!requested_)
         {
-            lost_ = true;
+            requested_ = true;
             if (!archive().set_prevalid(link_, !bank))
                 return node::error::batch1;
 
@@ -1225,7 +1266,83 @@ struct validate_drain_accessor
     }
 
     const database::header_link link_;
-    bool lost_{};
+    bool requested_{};
+};
+
+// As validate_drain_accessor, for the silent batch.
+struct validate_silent_drain_accessor
+  : chaser_validate
+{
+    validate_silent_drain_accessor(full_node& node,
+        const database::header_link& link) NOEXCEPT
+      : chaser_validate(node), link_(link)
+    {
+    }
+
+    void drain(bool residual) NOEXCEPT
+    {
+        process_silent_batch(residual);
+    }
+
+    void join() NOEXCEPT
+    {
+        stopping(network::error::service_stopped);
+        stop();
+    }
+
+    code do_process_silent_batch(bool bank) NOEXCEPT override
+    {
+        if (!requested_)
+        {
+            requested_ = true;
+            if (!archive().set_presilent(link_, !bank))
+                return node::error::batch6;
+
+            process_silent_batch(true);
+        }
+
+        return chaser_validate::do_process_silent_batch(bank);
+    }
+
+    const database::header_link link_;
+    bool requested_{};
+};
+
+// Fails the first silent drain, as does a full disk.
+struct validate_silent_failure_accessor
+  : chaser_validate
+{
+    validate_silent_failure_accessor(full_node& node) NOEXCEPT
+      : chaser_validate(node)
+    {
+    }
+
+    void drain() NOEXCEPT
+    {
+        process_silent_batch(true);
+    }
+
+    void join() NOEXCEPT
+    {
+        stopping(network::error::service_stopped);
+        stop();
+    }
+
+    code fault(const code& ec) NOEXCEPT override
+    {
+        faulted_ = ec;
+        return ec;
+    }
+
+    code do_process_silent_batch(bool bank) NOEXCEPT override
+    {
+        if (!faulted_)
+            return node::error::batch7;
+
+        return chaser_validate::do_process_silent_batch(bank);
+    }
+
+    code faulted_{};
 };
 
 // Handles events directly and records the branch point of regression.
@@ -1405,12 +1522,65 @@ BC_FIXTURE_TEST_CASE(chaser_validate__process_batch__residual_commit_during_drai
     BC_REQUIRE(query_.set_prevalid(first, false));
 
     validate_drain_accessor instance{ node_, second };
-    instance.drain();
-    BC_REQUIRE(instance.lost_);
-    BC_REQUIRE(is_zero(query_.prevalid_records(false)));
-    BC_REQUIRE(is_zero(query_.prevalid_records(true)));
+    instance.drain(true);
+    BC_REQUIRE(await([&]() { return is_zero(query_.prevalid_records(false)) && is_zero(query_.prevalid_records(true)); }));
+    instance.join();
+    BC_REQUIRE(instance.requested_);
     BC_REQUIRE(is_valid_only(state(validate_x1())));
     BC_REQUIRE(is_valid_only(state(validate_a1())));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__process_batch__residual_request_during_mature_drain__drained, validate_noncandidates_cpu_fixture)
+{
+    const auto first = query_.to_header(validate_x1().hash());
+    const auto second = query_.to_header(validate_a1().hash());
+    chain::ecdsa_signatures signatures{};
+    BC_REQUIRE(signatures.append(null_hash, validate_generator, ec_signature{}));
+    BC_REQUIRE(query_.set_signatures(signatures, first, false));
+    BC_REQUIRE(query_.set_prevalid(first, false));
+
+    validate_drain_accessor instance{ node_, second };
+    instance.drain(false);
+    BC_REQUIRE(await([&]() { return is_zero(query_.prevalid_records(false)) && is_zero(query_.prevalid_records(true)); }));
+    instance.join();
+    BC_REQUIRE(instance.requested_);
+    BC_REQUIRE(database::is_unconfirmable(state(validate_x1())));
+    BC_REQUIRE(is_valid_only(state(validate_a1())));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__process_silent_batch__residual_request_during_mature_drain__drained, validate_silent_noncandidates_fixture)
+{
+    const auto first = query_.to_header(validate_matured().back().hash());
+    const auto second = query_.to_header(validate_matured().front().hash());
+    const auto block = query_.get_block(first, true);
+    BC_REQUIRE(block);
+    BC_REQUIRE(query_.populate_without_metadata(*block));
+
+    size_t rows{};
+    BC_REQUIRE(query_.set_silents(rows, first, *block, false));
+    BC_REQUIRE_EQUAL(rows, one);
+
+    validate_silent_drain_accessor instance{ node_, second };
+    instance.drain(false);
+    BC_REQUIRE(await([&]() { return is_zero(query_.presilent_records(false)) && is_zero(query_.presilent_records(true)); }));
+    instance.join();
+    BC_REQUIRE(instance.requested_);
+    BC_REQUIRE(database::is_scanned(state(validate_matured().back())));
+    BC_REQUIRE(database::is_scanned(state(validate_matured().front())));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__process_silent_batch__request_following_failed_drain__drained, validate_silent_noncandidates_fixture)
+{
+    const auto link = query_.to_header(validate_matured().front().hash());
+    BC_REQUIRE(query_.set_presilent(link, false));
+
+    validate_silent_failure_accessor instance{ node_ };
+    instance.drain();
+    instance.drain();
+    BC_REQUIRE(await([&]() { return is_zero(query_.presilent_records(false)); }));
+    instance.join();
+    BC_REQUIRE_EQUAL(instance.faulted_, node::error::batch7);
+    BC_REQUIRE(database::is_scanned(state(validate_matured().front())));
 }
 
 BC_FIXTURE_TEST_CASE(chaser_validate__windowed__prevalid__valid, validate_windowed_fixture)
