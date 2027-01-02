@@ -23,6 +23,48 @@
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
+// A store that can be placed in a fault or disk full state.
+class fault_store
+  : public node::store
+{
+public:
+    using node::store::store;
+
+    void set_fault(const database::error::error_t& ec) NOEXCEPT
+    {
+        (header_head_.*(&accessor::set_first_code))(ec);
+    }
+
+    void set_full(size_t required) NOEXCEPT
+    {
+        (header_head_.*(&accessor::set_disk_space))(required);
+    }
+
+private:
+    struct accessor
+      : public database::map
+    {
+        using database::map::set_first_code;
+        using database::map::set_disk_space;
+    };
+};
+
+// A full node that records the code of a services stop.
+class services_full_node
+  : public full_node
+{
+public:
+    using full_node::full_node;
+
+    void stop_services(const code& ec) NOEXCEPT override
+    {
+        services_code = ec;
+        full_node::stop_services(ec);
+    }
+
+    code services_code{};
+};
+
 // A full node without peer connections over a created store.
 struct full_node_setup_fixture
 {
@@ -180,10 +222,10 @@ struct full_node_setup_fixture
 
 protected:
     configuration config_;
-    node::store store_;
+    fault_store store_;
     node::query query_;
     network::logger log_{};
-    full_node node_;
+    services_full_node node_;
 
 private:
     bool closed_{};
@@ -388,6 +430,39 @@ BC_AUTO_TEST_CASE(full_node__fault__node_error__fault_locked)
     BC_REQUIRE(!query_.is_fault_locked());
     node_.fault(error::orphan_header);
     BC_REQUIRE(query_.is_fault_locked());
+}
+
+BC_AUTO_TEST_CASE(full_node__fault__node_error__services_stopped)
+{
+    BC_REQUIRE(initialize());
+    BC_REQUIRE(!start());
+    BC_REQUIRE(!run());
+    node_.fault(error::orphan_header);
+    BC_REQUIRE_EQUAL(node_.services_code, error::orphan_header);
+}
+
+BC_AUTO_TEST_CASE(full_node__fault__disk_full__services_not_stopped)
+{
+    BC_REQUIRE(initialize());
+    BC_REQUIRE(!start());
+    BC_REQUIRE(!run());
+    store_.set_full(42);
+    node_.fault(error::orphan_header);
+    BC_REQUIRE(!node_.services_code);
+    BC_REQUIRE(!query_.is_fault_locked());
+    BC_REQUIRE(node_.suspended());
+}
+
+BC_AUTO_TEST_CASE(full_node__fault__store_fault__services_stopped)
+{
+    BC_REQUIRE(initialize());
+    BC_REQUIRE(!start());
+    BC_REQUIRE(!run());
+    store_.set_fault(database::error::mmap_failure);
+    node_.fault(error::orphan_header);
+    BC_REQUIRE_EQUAL(node_.services_code, error::orphan_header);
+    BC_REQUIRE(query_.is_fault_locked());
+    BC_REQUIRE(node_.suspended());
 }
 
 BC_AUTO_TEST_CASE(full_node__fault__success__not_fault_locked)
