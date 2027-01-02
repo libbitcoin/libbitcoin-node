@@ -155,6 +155,20 @@ BC_AUTO_TEST_CASE(settings__minimum_fee_rate__below_half_satoshi__1)
     BC_REQUIRE_EQUAL(node.pool.minimum_fee_rate_(), 1_u64);
 }
 
+BC_AUTO_TEST_CASE(settings__advertised_fee_rate__0_00001__1000)
+{
+    node::settings node{};
+    node.pool.advertised_fee_rate = 0.00001;
+    BC_REQUIRE_EQUAL(node.pool.advertised_fee_rate_(), 1'000_u64);
+}
+
+BC_AUTO_TEST_CASE(settings__advertised_fee_rate__below_half_satoshi__1)
+{
+    node::settings node{};
+    node.pool.advertised_fee_rate = 0.000000004;
+    BC_REQUIRE_EQUAL(node.pool.advertised_fee_rate_(), 1_u64);
+}
+
 BC_AUTO_TEST_CASE(settings__services_provided__default__network_witness_v2)
 {
     const node::settings node{};
@@ -255,6 +269,8 @@ BC_AUTO_TEST_CASE(settings__pool__default__expected)
     const node::settings::transaction_pool pool{};
     BC_REQUIRE_EQUAL(pool.minimum_fee_rate, 0.000001);
     BC_REQUIRE_EQUAL(pool.minimum_fee_rate_(), 100_u64);
+    BC_REQUIRE_EQUAL(pool.advertised_fee_rate, 0.0);
+    BC_REQUIRE_EQUAL(pool.advertised_fee_rate_(), 0_u64);
     BC_REQUIRE_EQUAL(pool.estimate_cache_seconds, 7_u16);
     BC_REQUIRE_EQUAL(pool.estimate_room, 1'000_u32);
     BC_REQUIRE(pool.estimate_cache() == steady_clock::duration(seconds(7)));

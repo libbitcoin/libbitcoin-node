@@ -612,7 +612,7 @@ void chaser_download::do_get_unfilled(header_t link,
     const map_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    if (closed() || purging())
+    if (closed())
         return;
 
     expired_ = link;

@@ -344,4 +344,17 @@ struct p2p_compact_candidate_setup_fixture
     }
 };
 
+// A compact node with block 1 an unassociated candidate and block 2 an
+// unassociated compact candidate, whose deferral does not expire.
+struct p2p_compact_deferred_setup_fixture
+  : p2p_compact_setup_fixture
+{
+    static bool deferred(node::query& query) NOEXCEPT;
+
+    inline p2p_compact_deferred_setup_fixture()
+      : p2p_compact_setup_fixture(deferred)
+    {
+    }
+};
+
 #endif

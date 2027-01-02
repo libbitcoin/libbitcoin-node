@@ -29,6 +29,7 @@ namespace node {
 
 settings::transaction_pool::transaction_pool() NOEXCEPT
   : minimum_fee_rate{ 0.000001 },
+    advertised_fee_rate{ 0.0 },
     estimate_cache_seconds{ 7 },
     estimate_room{ 1'000 },
     thread_priority{ true }
@@ -36,13 +37,23 @@ settings::transaction_pool::transaction_pool() NOEXCEPT
 }
 
 // The configured rate is btc/vkb, as reported to clients (see relayfee).
-uint64_t settings::transaction_pool::minimum_fee_rate_() const NOEXCEPT
+static uint64_t to_satoshis(double rate) NOEXCEPT
 {
-    const auto rate = to_rounded_integer<uint64_t>(minimum_fee_rate *
+    const auto value = to_rounded_integer<uint64_t>(rate *
         chain::satoshi_per_bitcoin);
 
-    // A configured minimum is never rounded to zero.
-    return is_zero(rate) && minimum_fee_rate > 0.0 ? 1_u64 : rate;
+    // A configured rate is never rounded to zero.
+    return is_zero(value) && rate > 0.0 ? 1_u64 : value;
+}
+
+uint64_t settings::transaction_pool::minimum_fee_rate_() const NOEXCEPT
+{
+    return to_satoshis(minimum_fee_rate);
+}
+
+uint64_t settings::transaction_pool::advertised_fee_rate_() const NOEXCEPT
+{
+    return to_satoshis(advertised_fee_rate);
 }
 
 network::steady_clock::duration

@@ -69,14 +69,16 @@ void protocol_transaction_out_70013::subscribed(const code& ec,
 // Outbound (feefilter).
 // ----------------------------------------------------------------------------
 
-// bip133: relaying channel is sent every tx (coverage decides admission), and
-// one with no relay slot, or while not current, is sent nothing.
+// bip133: relaying channel is sent the advertised rate, and one with no relay
+// slot, or while not current, is sent nothing.
 void protocol_transaction_out_70013::do_send_fee_filter() NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     const auto relaying = relay_slot() < relay_slots && is_current_chain(true);
-    const auto minimum = relaying ? zero : system_settings().max_money();
+    const auto& pool = node_settings().pool;
+    const auto minimum = relaying ? pool.advertised_fee_rate_() :
+        system_settings().max_money();
 
     if (minimum == sent_fee_)
         return;
@@ -85,7 +87,7 @@ void protocol_transaction_out_70013::do_send_fee_filter() NOEXCEPT
     set_silenced(!relaying);
     NOTIFY(fee_filter{ minimum }, handle_send, _1);
 
-    // bip35: reply follows zero filter, so it is not filtered.
+    // bip35: request follows filter, so reply is filtered at that rate.
     // Core drops a mempool sender unless it serves bloom filters or permits
     // the sender, a restriction outside bip35 (whitelist this node there).
     if (relaying && !requested_ && request_mempool())

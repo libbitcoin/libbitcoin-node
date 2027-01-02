@@ -368,15 +368,18 @@ void chaser_transaction::start_revalidation() NOEXCEPT
 
 // Revalidation is admission under context, as confirmation of what a row spends
 // may differ from when it was pooled. Sigops are counted under flags of
-// context, so a passing tx is counted again.
+// context, so a passing tx is counted again. Row passes with rows it spends.
 void chaser_transaction::do_revalidate(const tx_links_cptr& links,
     const chain::context& ctx) NOEXCEPT
 {
     const auto& query = archive();
     const auto bip16 = ctx.is_enabled(flags::bip16_rule);
     const auto bip141 = ctx.is_enabled(flags::bip141_rule);
-    data_chunk passed(links->size());
-    std::vector<size_t> sigops(links->size());
+    const auto count = links->size();
+    data_chunk valid(count);
+    data_chunk passed(count);
+    std::vector<size_t> sigops(count);
+    std::vector<database::tx_links> parents(count);
     std::for_each(poolstl::execution::par, links->cbegin(), links->cend(),
         [&](const auto& link) NOEXCEPT
         {
@@ -386,13 +389,44 @@ void chaser_transaction::do_revalidate(const tx_links_cptr& links,
             const auto offset = std::distance(links->data(), &link);
             const auto at = sign_cast<size_t>(offset);
             const auto tx = query.get_transaction(link, true);
-            if (!tx || accept(*tx, ctx) || !spends_held(*tx) ||
-                tx->connect(ctx))
+            if (!tx || accept(*tx, ctx) || tx->connect(ctx))
                 return;
 
+            for (const auto& in: *tx->inputs_ptr())
+                if (!is_held(*in))
+                    parents.at(at).push_back(in->metadata.parent_tx);
+
             sigops.at(at) = tx->signature_operations(bip16, bip141);
-            passed.at(at) = one;
+            valid.at(at) = one;
         });
+
+    std::unordered_map<database::tx_link::integer, size_t> indexes{};
+    indexes.reserve(count);
+    for (size_t at{}; at < count; ++at)
+        indexes.emplace(links->at(at), at);
+
+    const auto ready = [&](size_t at) NOEXCEPT
+    {
+        return std::ranges::all_of(parents.at(at), [&](auto parent) NOEXCEPT
+        {
+            const auto it = indexes.find(parent);
+            return it != indexes.end() && is_nonzero(passed.at(it->second));
+        });
+    };
+
+    for (auto changed = true; changed;)
+    {
+        changed = false;
+        for (size_t at{}; at < count; ++at)
+        {
+            if (is_zero(valid.at(at)) || is_nonzero(passed.at(at)) ||
+                !ready(at))
+                continue;
+
+            passed.at(at) = one;
+            changed = true;
+        }
+    }
 
     POST(do_revalidated, links, std::move(passed), std::move(sigops), ctx);
 }

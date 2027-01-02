@@ -41,12 +41,14 @@ public:
 
         /// Properties.
         double minimum_fee_rate;
+        double advertised_fee_rate;
         uint16_t estimate_cache_seconds;
         uint32_t estimate_room;
         bool thread_priority;
 
         /// Helpers.
         virtual uint64_t minimum_fee_rate_() const NOEXCEPT;
+        virtual uint64_t advertised_fee_rate_() const NOEXCEPT;
         virtual network::steady_clock::duration estimate_cache() const NOEXCEPT;
         virtual network::processing_priority thread_priority_() const NOEXCEPT;
     };

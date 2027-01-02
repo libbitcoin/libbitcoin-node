@@ -229,6 +229,27 @@ BC_FIXTURE_TEST_CASE(functional_p2p_compact__compact_block__replayed_while_submi
     BC_REQUIRE(associated(block.hash()));
 }
 
+// Block 1 is requested and not yet received when block 2 is announced.
+BC_FIXTURE_TEST_CASE(functional_p2p_compact__compact_block__parent_not_confirmed__block_requested, p2p_compact_deferred_setup_fixture)
+{
+    BC_REQUIRE(handshake(full_node));
+
+    const auto first = get_data::deserialize(node_version->value, receive(get_data::command));
+    BC_REQUIRE(first);
+    BC_REQUIRE_EQUAL(first->items.size(), one);
+    BC_REQUIRE(first->items.front().hash == block1().hash());
+
+    const auto& block = block2();
+    send(prefilled(block, block.transactions_ptr()->front()), node_version->value);
+    send(ping{ 42 }, node_version->value);
+    receive(pong::command);
+    send(network::messages::peer::block::command, block1().to_data(true));
+
+    const auto second = get_data::deserialize(node_version->value, receive(get_data::command));
+    BC_REQUIRE(second);
+    BC_REQUIRE(second->items.front().hash == block.hash());
+}
+
 // An unstored parent is resolved by header synchronization.
 BC_AUTO_TEST_CASE(functional_p2p_compact__compact_block__orphan__headers_requested)
 {
