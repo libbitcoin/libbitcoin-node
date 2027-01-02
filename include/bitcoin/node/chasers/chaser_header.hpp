@@ -138,8 +138,7 @@ private:
         const header_states& store_branch) NOEXCEPT;
     void organized(const system::chain::header& header,
         const chain_state& parent, const chain_state::cptr& state,
-        const header_link& link, size_t branch_point,
-        const organize_handler& handler) NOEXCEPT;
+        size_t branch_point, const organize_handler& handler) NOEXCEPT;
 
     // Setters.
     bool set_reorganized(height_t candidate_height) NOEXCEPT;
@@ -183,8 +182,7 @@ private:
         const system::chain::header& header) const NOEXCEPT;
 
     // Activations.
-    bool set_activations(const chain_state& from, const chain_state& to,
-        const database::header_link& link) NOEXCEPT;
+    bool set_activations(size_t branch_point, size_t height) NOEXCEPT;
 
     // Logging.
     void log_state_change(const chain_state& from,

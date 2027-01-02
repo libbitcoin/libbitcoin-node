@@ -408,6 +408,12 @@ struct chaser_header_setup_fixture
         return query_.is_unconfirmable(query_.to_header(hash));
     }
 
+    bool activated(uint32_t flag) const
+    {
+        size_t height{};
+        return query_.get_activation(height, flag);
+    }
+
     /// Archive a header directly, bypassing the chaser.
     bool archive(const system::chain::header& header, uint32_t height,
         size_t count)
@@ -522,6 +528,47 @@ struct chaser_header_fork_setup_fixture
         {
             config.bitcoin.forks.bip90 = true;
             config.bitcoin.bip90_bip34_height = 1;
+        })
+    {
+    }
+};
+
+struct chaser_header_zero_fork_setup_fixture
+  : chaser_header_setup_fixture
+{
+    chaser_header_zero_fork_setup_fixture()
+      : chaser_header_setup_fixture([](configuration& config)
+        {
+            config.bitcoin.forks.bip90 = true;
+            config.bitcoin.bip90_bip34_height = 0;
+        })
+    {
+    }
+};
+
+struct chaser_header_branch_fork_setup_fixture
+  : chaser_header_setup_fixture
+{
+    chaser_header_branch_fork_setup_fixture()
+      : chaser_header_setup_fixture([](configuration& config)
+        {
+            config.bitcoin.forks.bip90 = true;
+            config.bitcoin.bip90_bip34_height = 2;
+        })
+    {
+    }
+};
+
+struct chaser_header_version_fork_setup_fixture
+  : chaser_header_setup_fixture
+{
+    chaser_header_version_fork_setup_fixture()
+      : chaser_header_setup_fixture([](configuration& config)
+        {
+            config.bitcoin.forks.bip34 = true;
+            config.bitcoin.forks.bip90 = false;
+            config.bitcoin.bip34_activation_threshold = 1;
+            config.bitcoin.bip34_activation_sample = 1;
         })
     {
     }
@@ -847,6 +894,249 @@ BC_FIXTURE_TEST_CASE(chaser_header__organize_proven__fork_activation__candidate,
     BC_REQUIRE_EQUAL(result.first, error::success);
     BC_REQUIRE_EQUAL(result.second, 1u);
     BC_REQUIRE(candidate(1, a1->hash()));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_proven__reorganization_activating_below_top__activation_of_branch, chaser_header_branch_fork_setup_fixture)
+{
+    const auto version = config_.bitcoin.bip34_version;
+    const auto a1 = make(genesis_hash(), 1, add1(genesis_time), version);
+    const auto a2 = make(a1->hash(), 2, add1(genesis_time), version);
+    const auto b2 = make(a1->hash(), 3, add1(genesis_time), version);
+    const auto b3 = make(b2->hash(), 4, add1(genesis_time), version);
+    const auto organized_a1 = organize(a1, false).first;
+    const auto organized_a2 = organize(a2, false).first;
+    const auto organized_b2 = organize(b2, false).first;
+    const auto organized_b3 = organize(b3, false).first;
+    const auto confirmed_a1 = query_.push_confirmed(query_.to_header(a1->hash()), false);
+    const auto confirmed_b2 = query_.push_confirmed(query_.to_header(b2->hash()), false);
+    const auto confirmed_b3 = query_.push_confirmed(query_.to_header(b3->hash()), false);
+
+    size_t activation{};
+    const auto activated = query_.get_activation(activation, system::chain::flags::bip34_rule);
+    BC_REQUIRE_EQUAL(organized_a1, error::success);
+    BC_REQUIRE_EQUAL(organized_a2, error::success);
+    BC_REQUIRE_EQUAL(organized_b2, error::success);
+    BC_REQUIRE_EQUAL(organized_b3, error::success);
+    BC_REQUIRE(candidate(2, b2->hash()));
+    BC_REQUIRE(candidate(3, b3->hash()));
+    BC_REQUIRE(confirmed_a1);
+    BC_REQUIRE(confirmed_b2);
+    BC_REQUIRE(confirmed_b3);
+    BC_REQUIRE(activated);
+    BC_REQUIRE_EQUAL(activation, 2u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_proven__fork_height_zero__activation_of_first, chaser_header_zero_fork_setup_fixture)
+{
+    const auto a1 = make(genesis_hash(), 1, add1(genesis_time), config_.bitcoin.bip34_version);
+    const auto organized_a1 = organize(a1, false).first;
+    const auto confirmed_a1 = confirm(a1->hash());
+
+    size_t activation{};
+    const auto activated = query_.get_activation(activation, system::chain::flags::bip34_rule);
+    BC_REQUIRE_EQUAL(organized_a1, error::success);
+    BC_REQUIRE(confirmed_a1);
+    BC_REQUIRE(activated);
+    BC_REQUIRE_EQUAL(activation, 1u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_proven__reorganization_of_deactivation__activation_of_branch_point, chaser_header_version_fork_setup_fixture)
+{
+    const auto version = config_.bitcoin.bip34_version;
+    const auto a1 = make(genesis_hash(), 1, add1(genesis_time), version);
+    const auto a2 = make(a1->hash(), 2, add1(genesis_time), version);
+    const auto a3 = make(a2->hash(), 3, add1(genesis_time), version);
+    const auto a4 = make(a3->hash(), 4);
+    const auto b4 = make(a3->hash(), 5, add1(genesis_time), version);
+    const auto b5 = make(b4->hash(), 6, add1(genesis_time), version);
+    const auto organized_a1 = organize(a1, false).first;
+    const auto organized_a2 = organize(a2, false).first;
+    const auto organized_a3 = organize(a3, false).first;
+    const auto confirmed_a1 = confirm(a1->hash());
+    const auto confirmed_a2 = confirm(a2->hash());
+    const auto confirmed_a3 = confirm(a3->hash());
+    const auto organized_a4 = organize(a4, false).first;
+    const auto cleared = !activated(system::chain::flags::bip34_rule);
+    const auto organized_b4 = organize(b4, false).first;
+    const auto organized_b5 = organize(b5, false).first;
+
+    size_t activation{};
+    const auto restored = query_.get_activation(activation, system::chain::flags::bip34_rule);
+    BC_REQUIRE_EQUAL(organized_a1, error::success);
+    BC_REQUIRE_EQUAL(organized_a2, error::success);
+    BC_REQUIRE_EQUAL(organized_a3, error::success);
+    BC_REQUIRE(confirmed_a1);
+    BC_REQUIRE(confirmed_a2);
+    BC_REQUIRE(confirmed_a3);
+    BC_REQUIRE_EQUAL(organized_a4, error::success);
+    BC_REQUIRE(cleared);
+    BC_REQUIRE_EQUAL(organized_b4, error::success);
+    BC_REQUIRE_EQUAL(organized_b5, error::success);
+    BC_REQUIRE(candidate(5, b5->hash()));
+    BC_REQUIRE(restored);
+    BC_REQUIRE_EQUAL(activation, 2u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__organize_proven__reorganization_of_reactivation__activation_of_branch_point, chaser_header_version_fork_setup_fixture)
+{
+    const auto version = config_.bitcoin.bip34_version;
+    const auto a1 = make(genesis_hash(), 1, add1(genesis_time), version);
+    const auto a2 = make(a1->hash(), 2, add1(genesis_time), version);
+    const auto a3 = make(a2->hash(), 3, add1(genesis_time), version);
+    const auto a4 = make(a3->hash(), 4);
+    const auto a5 = make(a4->hash(), 5, add1(genesis_time), version);
+    const auto a6 = make(a5->hash(), 6, add1(genesis_time), version);
+    const auto b4 = make(a3->hash(), 7, add1(genesis_time), version);
+    const auto b5 = make(b4->hash(), 8, add1(genesis_time), version);
+    const auto b6 = make(b5->hash(), 9, add1(genesis_time), version);
+    const auto b7 = make(b6->hash(), 10, add1(genesis_time), version);
+    const auto organized_a1 = organize(a1, false).first;
+    const auto organized_a2 = organize(a2, false).first;
+    const auto organized_a3 = organize(a3, false).first;
+    const auto confirmed_a1 = confirm(a1->hash());
+    const auto confirmed_a2 = confirm(a2->hash());
+    const auto confirmed_a3 = confirm(a3->hash());
+    const auto organized_a4 = organize(a4, false).first;
+    const auto organized_a5 = organize(a5, false).first;
+    const auto organized_a6 = organize(a6, false).first;
+    const auto organized_b4 = organize(b4, false).first;
+    const auto organized_b5 = organize(b5, false).first;
+    const auto organized_b6 = organize(b6, false).first;
+    const auto organized_b7 = organize(b7, false).first;
+
+    size_t activation{};
+    const auto restored = query_.get_activation(activation, system::chain::flags::bip34_rule);
+    BC_REQUIRE_EQUAL(organized_a1, error::success);
+    BC_REQUIRE_EQUAL(organized_a2, error::success);
+    BC_REQUIRE_EQUAL(organized_a3, error::success);
+    BC_REQUIRE(confirmed_a1);
+    BC_REQUIRE(confirmed_a2);
+    BC_REQUIRE(confirmed_a3);
+    BC_REQUIRE_EQUAL(organized_a4, error::success);
+    BC_REQUIRE_EQUAL(organized_a5, error::success);
+    BC_REQUIRE_EQUAL(organized_a6, error::success);
+    BC_REQUIRE_EQUAL(organized_b4, error::success);
+    BC_REQUIRE_EQUAL(organized_b5, error::success);
+    BC_REQUIRE_EQUAL(organized_b6, error::success);
+    BC_REQUIRE_EQUAL(organized_b7, error::success);
+    BC_REQUIRE(candidate(7, b7->hash()));
+    BC_REQUIRE(restored);
+    BC_REQUIRE_EQUAL(activation, 2u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__handle_chase__unvalid_branch_deactivated__activation_of_confirmed, chaser_header_version_fork_setup_fixture)
+{
+    const auto version = config_.bitcoin.bip34_version;
+    const auto a1 = make(genesis_hash(), 1, add1(genesis_time), version);
+    const auto a2 = make(a1->hash(), 2, add1(genesis_time), version);
+    const auto a3 = make(a2->hash(), 3, add1(genesis_time), version);
+    const auto a4 = make(a3->hash(), 4);
+    const auto organized_a1 = organize(a1, false).first;
+    const auto organized_a2 = organize(a2, false).first;
+    const auto organized_a3 = organize(a3, false).first;
+    const auto confirmed_a1 = confirm(a1->hash());
+    const auto confirmed_a2 = confirm(a2->hash());
+    const auto confirmed_a3 = confirm(a3->hash());
+    const auto organized_a4 = organize(a4, false).first;
+    const auto disorganized = notify(chases::unvalid{ link(a4->hash()) }, chase::disorganized);
+    flush();
+
+    size_t activation{};
+    const auto restored = query_.get_activation(activation, system::chain::flags::bip34_rule);
+    BC_REQUIRE_EQUAL(organized_a1, error::success);
+    BC_REQUIRE_EQUAL(organized_a2, error::success);
+    BC_REQUIRE_EQUAL(organized_a3, error::success);
+    BC_REQUIRE(confirmed_a1);
+    BC_REQUIRE(confirmed_a2);
+    BC_REQUIRE(confirmed_a3);
+    BC_REQUIRE_EQUAL(organized_a4, error::success);
+    BC_REQUIRE(disorganized);
+    BC_REQUIRE(candidate(3, a3->hash()));
+    BC_REQUIRE(restored);
+    BC_REQUIRE_EQUAL(activation, 2u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__handle_chase__unvalid_branch_activated_as_confirmed__activation_of_confirmed, chaser_header_branch_fork_setup_fixture)
+{
+    const auto version = config_.bitcoin.bip34_version;
+    const auto a1 = make(genesis_hash(), 1, add1(genesis_time), version);
+    const auto a2 = make(a1->hash(), 2, add1(genesis_time), version);
+    const auto a3 = make(a2->hash(), 3, add1(genesis_time), version);
+    const auto b1 = make(genesis_hash(), 4, add1(genesis_time), version);
+    const auto b2 = make(b1->hash(), 5, add1(genesis_time), version);
+    const auto b3 = make(b2->hash(), 6, add1(genesis_time), version);
+    const auto b4 = make(b3->hash(), 7, add1(genesis_time), version);
+    const auto organized_a1 = organize(a1, false).first;
+    const auto organized_a2 = organize(a2, false).first;
+    const auto organized_a3 = organize(a3, false).first;
+    const auto confirmed_a1 = confirm(a1->hash());
+    const auto confirmed_a2 = confirm(a2->hash());
+    const auto confirmed_a3 = confirm(a3->hash());
+    const auto organized_b1 = organize(b1, false).first;
+    const auto organized_b2 = organize(b2, false).first;
+    const auto organized_b3 = organize(b3, false).first;
+    const auto organized_b4 = organize(b4, false).first;
+    const auto disorganized = notify(chases::unvalid{ link(b1->hash()) }, chase::disorganized);
+    flush();
+
+    size_t activation{};
+    const auto activated = query_.get_activation(activation, system::chain::flags::bip34_rule);
+    BC_REQUIRE_EQUAL(organized_a1, error::success);
+    BC_REQUIRE_EQUAL(organized_a2, error::success);
+    BC_REQUIRE_EQUAL(organized_a3, error::success);
+    BC_REQUIRE(confirmed_a1);
+    BC_REQUIRE(confirmed_a2);
+    BC_REQUIRE(confirmed_a3);
+    BC_REQUIRE_EQUAL(organized_b1, error::success);
+    BC_REQUIRE_EQUAL(organized_b2, error::success);
+    BC_REQUIRE_EQUAL(organized_b3, error::success);
+    BC_REQUIRE_EQUAL(organized_b4, error::success);
+    BC_REQUIRE(disorganized);
+    BC_REQUIRE(candidate(2, a2->hash()));
+    BC_REQUIRE(candidate(3, a3->hash()));
+    BC_REQUIRE(activated);
+    BC_REQUIRE_EQUAL(activation, 2u);
+}
+
+BC_FIXTURE_TEST_CASE(chaser_header__handle_chase__unvalid_unactivated_branch__activation_of_confirmed, chaser_header_version_fork_setup_fixture)
+{
+    const auto version = config_.bitcoin.bip34_version;
+    const auto a1 = make(genesis_hash(), 1, add1(genesis_time), version);
+    const auto a2 = make(a1->hash(), 2, add1(genesis_time), version);
+    const auto a3 = make(a2->hash(), 3, add1(genesis_time), version);
+    const auto b1 = make(genesis_hash(), 4);
+    const auto b2 = make(b1->hash(), 5);
+    const auto b3 = make(b2->hash(), 6);
+    const auto b4 = make(b3->hash(), 7);
+    const auto organized_a1 = organize(a1, false).first;
+    const auto organized_a2 = organize(a2, false).first;
+    const auto organized_a3 = organize(a3, false).first;
+    const auto confirmed_a1 = confirm(a1->hash());
+    const auto confirmed_a2 = confirm(a2->hash());
+    const auto confirmed_a3 = confirm(a3->hash());
+    const auto organized_b1 = organize(b1, false).first;
+    const auto organized_b2 = organize(b2, false).first;
+    const auto organized_b3 = organize(b3, false).first;
+    const auto organized_b4 = organize(b4, false).first;
+    const auto disorganized = notify(chases::unvalid{ link(b1->hash()) }, chase::disorganized);
+    flush();
+
+    size_t activation{};
+    const auto activated = query_.get_activation(activation, system::chain::flags::bip34_rule);
+    BC_REQUIRE_EQUAL(organized_a1, error::success);
+    BC_REQUIRE_EQUAL(organized_a2, error::success);
+    BC_REQUIRE_EQUAL(organized_a3, error::success);
+    BC_REQUIRE(confirmed_a1);
+    BC_REQUIRE(confirmed_a2);
+    BC_REQUIRE(confirmed_a3);
+    BC_REQUIRE_EQUAL(organized_b1, error::success);
+    BC_REQUIRE_EQUAL(organized_b2, error::success);
+    BC_REQUIRE_EQUAL(organized_b3, error::success);
+    BC_REQUIRE_EQUAL(organized_b4, error::success);
+    BC_REQUIRE(disorganized);
+    BC_REQUIRE(candidate(3, a3->hash()));
+    BC_REQUIRE(activated);
+    BC_REQUIRE_EQUAL(activation, 2u);
 }
 
 // organize (store faults)
