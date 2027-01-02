@@ -1314,6 +1314,20 @@ struct chaser_transaction_fee_setup_fixture
     }
 };
 
+struct chaser_transaction_advertised_setup_fixture
+  : chaser_transaction_setup_fixture
+{
+    inline chaser_transaction_advertised_setup_fixture()
+      : chaser_transaction_setup_fixture([](configuration& config)
+        {
+            config.network.enable_relay = true;
+            config.node.currency_window_minutes = 0;
+            config.node.pool.advertised_fee_rate = 0.00002;
+        })
+    {
+    }
+};
+
 struct chaser_transaction_limit_setup_fixture
   : chaser_transaction_setup_fixture
 {

@@ -637,6 +637,16 @@ BC_FIXTURE_TEST_CASE(protocol_transaction_out__start__zero_minimum_fee_rate__zer
     BC_REQUIRE_EQUAL(message->minimum_fee, 0u);
 }
 
+BC_FIXTURE_TEST_CASE(protocol_transaction_out__start__advertised_fee_rate__fee_filter, chaser_transaction_advertised_setup_fixture)
+{
+    BC_REQUIRE(handshake(0, peer::level::maximum_protocol, true));
+
+    const auto payload = receive(peer::fee_filter::command);
+    const auto message = peer::fee_filter::deserialize(node_version->value, payload);
+    BC_REQUIRE(message);
+    BC_REQUIRE_EQUAL(message->minimum_fee, 2'000u);
+}
+
 BC_FIXTURE_TEST_CASE(protocol_transaction_out__submit__archived__inventory, chaser_transaction_pooling_setup_fixture)
 {
     BC_REQUIRE(handshake(0, peer::level::maximum_protocol, true));
