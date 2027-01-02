@@ -386,7 +386,7 @@ void chaser_header::do_organize(const header::cptr& header_ptr,
         return;
     }
 
-    organized(header, *parent, state, link, branch_point, handler);
+    organized(header, *parent, state, branch_point, handler);
 }
 
 // Organize the archived header of an archived submitted block.
@@ -464,7 +464,7 @@ void chaser_header::do_organize_archived(const code& ec,
     }
 
     notify(error::success, chases::checked{ height });
-    organized(header, *parent, state, link, branch_point, handler);
+    organized(header, *parent, state, branch_point, handler);
 }
 
 // Archive the submitted block of a header archived before it.
@@ -606,8 +606,8 @@ code chaser_header::reorganize(size_t branch_point, const hashes& tree_branch,
 
 // Reset top chain state to the new top candidate and notify.
 void chaser_header::organized(const header& header, const chain_state& parent,
-    const chain_state::cptr& state, const header_link& link,
-    size_t branch_point, const organize_handler& handler) NOEXCEPT
+    const chain_state::cptr& state, size_t branch_point,
+    const organize_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
     const auto height = state->height();
@@ -638,15 +638,7 @@ void chaser_header::organized(const header& header, const chain_state& parent,
 
     // Logs from candidate block parent to the candidate (forward sequential).
     log_state_change(parent, *state);
-
-    // A header on the top is activated from the states in hand, a branch from
-    // the stored contexts of its candidates.
-    const auto top = state_->height();
-    const auto extended = branch_point == top && height == add1(top);
-    const auto activated = extended ? set_activation(parent, *state, link) :
-        set_activations(*state_, branch_point, height);
-
-    if (!activated)
+    if (!set_activations(branch_point, height))
     {
         handler(fault(error::organize16), height);
         return;
@@ -811,7 +803,7 @@ void chaser_header::do_disorganize(header_t link) NOEXCEPT
 
     // Logs from previous top candidate to previous fork point (jumps back).
     log_state_change(*state_, *state);
-    if (!set_activations(*state_, branch_point, fork_point))
+    if (!set_activations(branch_point, fork_point))
     {
         fault(error::organize17);
         return;
@@ -1225,35 +1217,51 @@ bool chaser_header::get_branch_work(uint256_t& work, hashes& tree_branch,
 // Activations
 // ----------------------------------------------------------------------------
 
-bool chaser_header::set_activation(const chain_state& from,
-    const chain_state& to, const header_link& link) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    auto& query = archive();
-    const auto deactivated = bit_and(from.flags(), bit_not(to.flags()));
-    const auto activated = bit_and(to.flags(), bit_not(from.flags()));
-    return query.clear_activation(deactivated)
-        && query.set_activation(activated, link);
-}
-
-// Activations above the branch point are cleared, and those of each candidate
-// above it are set, so that each is at the first candidate of its flag.
-bool chaser_header::set_activations(const chain_state& top,
-    size_t branch_point, size_t height) NOEXCEPT
+// Each flag is recorded at the first candidate of its current activation.
+bool chaser_header::set_activations(size_t branch_point, size_t height) NOEXCEPT
 {
     BC_ASSERT(stranded());
     auto& query = archive();
     database::context ctx{};
-    if (!query.get_context(ctx, query.to_candidate(branch_point)))
+    const auto branch = query.to_candidate(branch_point);
+    if (!query.get_context(ctx, branch))
         return false;
 
     auto flags = ctx.flags;
-    if (!query.clear_activation(bit_and(top.flags(), bit_not(flags))))
+    decltype(flags) gained{};
+    decltype(flags) lost{};
+
+    // Collect flags changed by the previous branch.
+    auto link = query.to_header(state_->hash());
+    while (link != branch)
+    {
+        if (!query.get_context(ctx, link))
+            return false;
+
+        gained = bit_or(gained, bit_and(ctx.flags, bit_not(flags)));
+        lost = bit_or(lost, bit_and(flags, bit_not(ctx.flags)));
+        link = query.to_parent(link);
+    }
+
+    if (!query.clear_activation(gained))
         return false;
 
+    // Restore activations of the branch point (genesis context has no flags).
+    while (!is_zero(lost))
+    {
+        const auto parent = query.to_parent(link);
+        if (!query.get_context(ctx, parent) ||
+            !query.set_activation(bit_and(lost, bit_not(ctx.flags)), link))
+            return false;
+
+        lost = bit_and(lost, ctx.flags);
+        link = parent;
+    }
+
+    // Record flags changed by the new branch.
     while (branch_point < height)
     {
-        const auto link = query.to_candidate(++branch_point);
+        link = query.to_candidate(++branch_point);
         if (!query.get_context(ctx, link))
             return false;
 
